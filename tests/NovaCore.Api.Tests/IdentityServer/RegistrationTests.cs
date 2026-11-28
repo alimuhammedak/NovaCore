@@ -4,9 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -32,13 +30,8 @@ public sealed partial class RegistrationTests(RegistrationTests.Fixture fixture)
     {
         public CapturingEmailSender Emails { get; } = new();
 
-        public AccountCreationRace Creations { get; } = new();
-
-        protected override void Configure(WebApplicationBuilder builder)
-        {
+        protected override void Configure(WebApplicationBuilder builder) =>
             builder.Services.AddSingleton<IEmailSender>(Emails);
-            builder.Services.ConfigureDbContext<IdentityServerDbContext>(options => options.AddInterceptors(Creations));
-        }
     }
 
     [Fact]
@@ -168,25 +161,6 @@ public sealed partial class RegistrationTests(RegistrationTests.Fixture fixture)
         using var browser = new OidcFlow(_host);
         var (_, afterPassword) = await browser.BeginSignInAsync(address, Password);
         Assert.NotEqual(HttpStatusCode.Redirect, afterPassword.StatusCode);
-    }
-
-    // Both registrations pass Identity's user validation before either inserts (AccountCreationRace): the one that loses
-    // the insert is a second registration with another password, so neither password may stay on the account.
-    [Fact]
-    public async Task Concurrent_registrations_with_two_passwords_leave_the_account_without_either()
-    {
-        const string address = "register-race@novacore.test";
-        var client = _host.CreateClient();
-
-        fixture.Creations.Arm(2);
-        var answers = await Task.WhenAll(RegisterAsync(client, address), RegisterAsync(client, address, OtherPassword));
-
-        Assert.All(answers, answer => Assert.Equal(HttpStatusCode.OK, answer.StatusCode));
-        await using var scope = _host.Services.CreateAsyncScope();
-        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-        var user = await users.FindByEmailAsync(address);
-        Assert.NotNull(user);
-        Assert.False(await users.HasPasswordAsync(user));
     }
 
     [Fact]

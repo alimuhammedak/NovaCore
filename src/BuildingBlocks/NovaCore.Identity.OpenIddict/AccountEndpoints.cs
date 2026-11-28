@@ -118,15 +118,10 @@ internal static class AccountEndpoints
         var result = await users.CreateAsync(user, request.Password);
         if (!result.Succeeded)
         {
-            // An account a concurrent registration created first is a registration of an existing address, with the
-            // same rules (another password removes the winner's); another account holding the address as its user name
-            // gets the answer a new one gets. Neither response reveals it.
+            // An account a concurrent registration created first, or another account holding the address as its user
+            // name, gets the answer a new one gets: the response doesn't reveal it.
             if (result.Errors.All(error => error.Code.Contains("Duplicate", StringComparison.OrdinalIgnoreCase)))
-            {
-                if (await users.FindByEmailAsync(request.Email) is { } raced)
-                    return await RegisterAgainAsync(request.Password, raced, users, emails, audit, dummyHash, jwt.Value);
                 return TypedResults.Ok(GenericAccepted);
-            }
 
             return PasswordProblem(result.Errors.Select(error => error.Description).ToArray());
         }
