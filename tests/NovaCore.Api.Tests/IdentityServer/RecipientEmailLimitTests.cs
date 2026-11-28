@@ -151,6 +151,28 @@ public sealed partial class RecipientEmailLimitTests(RecipientEmailLimitTests.Fi
     }
 
     [Fact]
+    public async Task Each_refusal_names_its_own_request()
+    {
+        const string address = "limit-instance@novacore.test";
+        for (var i = 0; i < Limit; i++)
+            await PostFromAsync("/api/v1/auth/resend-confirmation-email", new { email = address }, $"203.0.113.{10 + i}");
+
+        // Two refusals on two endpoints: each 429 carries its own path and trace, not the first refusal's.
+        var register = await PostFromAsync("/api/v1/auth/register",
+            new { email = address, password = "another long passphrase", displayName = (string?)null }, "203.0.113.20");
+        var forgot = await PostFromAsync(Forgot, new { email = address }, "203.0.113.21");
+
+        AssertTooManyRequests(register);
+        AssertTooManyRequests(forgot);
+        using var first = JsonDocument.Parse(register.Body);
+        using var second = JsonDocument.Parse(forgot.Body);
+        Assert.Equal("/api/v1/auth/register", first.RootElement.GetProperty("instance").GetString());
+        Assert.Equal(Forgot, second.RootElement.GetProperty("instance").GetString());
+        Assert.NotEqual(first.RootElement.GetProperty("traceId").GetString(), second.RootElement.GetProperty("traceId").GetString(),
+            StringComparer.Ordinal);
+    }
+
+    [Fact]
     public void The_limit_refuses_an_over_long_key_whatever_its_budget()
     {
         using var limit = new EmailRecipientLimit(Options.Create(new IdentityServerOptions()));

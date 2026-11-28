@@ -99,8 +99,8 @@ internal sealed partial class IdentityServerSeeder(
         && SameEntries(stored.DisplayNames, wanted.DisplayNames, string.Equals)
         && (stored.JsonWebKeySet, wanted.JsonWebKeySet) is (null, null)
         && stored.Permissions.SetEquals(wanted.Permissions)
-        && stored.PostLogoutRedirectUris.SetEquals(wanted.PostLogoutRedirectUris)
-        && stored.RedirectUris.SetEquals(wanted.RedirectUris)
+        && SameAddresses(stored.PostLogoutRedirectUris, wanted.PostLogoutRedirectUris)
+        && SameAddresses(stored.RedirectUris, wanted.RedirectUris)
         && stored.Requirements.SetEquals(wanted.Requirements)
         && SameEntries(stored.Properties, wanted.Properties, JsonElement.DeepEquals)
         && SameEntries(stored.Settings, wanted.Settings, string.Equals);
@@ -110,6 +110,12 @@ internal sealed partial class IdentityServerSeeder(
         where TKey : notnull =>
         stored.Count == wanted.Count
         && stored.All(entry => wanted.TryGetValue(entry.Key, out var value) && equal(entry.Value, value));
+
+    // OpenIddict stores an address's text and compares a request's redirect_uri with it ordinally; Uri equality calls
+    // https://a/cb and https://a:443/cb the same, so it would keep a stored spelling the clients no longer send.
+    private static bool SameAddresses(HashSet<Uri> stored, HashSet<Uri> wanted) =>
+        stored.Select(uri => uri.OriginalString).ToHashSet(StringComparer.Ordinal)
+            .SetEquals(wanted.Select(uri => uri.OriginalString));
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 

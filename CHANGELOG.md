@@ -68,6 +68,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Identity provider: every 429 `account.too_many_emails` carries its own request's `instance` and `traceId`; they
+  shared one problem object, so a later refusal showed the first refused request's path and trace.
+- Identity provider: the client seed writes a redirect or post-logout address whose spelling changed but which `Uri`
+  calls equal (`https://a/cb` and `https://a:443/cb`). OpenIddict compares the stored text, so the seed kept the old
+  spelling and the client's new one was refused.
+- Template and repository: the SDK is 10.0.404 (`global.json`).
 - Template: the host reads `HealthChecks:ProbePort` through validated options (`HealthCheckProbeOptions`,
   `ValidateOnStart`) instead of `Configuration.GetValue`, as the repository's options rule asks. A value that isn't a
   port (1–65535) stops the host at startup; empty still maps none.
@@ -114,7 +120,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the first password waiting for the owner's confirmation click (pre-account hijacking). The account's password is
   removed, every confirmation link sent so far stops working, and the address gets a "Set your password" link to
   `/account/reset-password`, which sets the password and confirms the address in one step. The registration's answer
-  is unchanged; registering again with the same password, or registering a confirmed address, changes nothing.
+  is unchanged; registering again with the same password, or registering a confirmed address, changes nothing. Two
+  registrations of one new address that race are handled the same way: the one that loses the insert counts as the
+  second registration, so the winner's password is removed when the two differ.
 - Identity provider: `POST /api/v1/auth/resend-confirmation-email` no longer emails an account without a password (an
   invited one), and `GET /api/v1/auth/confirm-email` no longer confirms one: anyone could have a pending invitation's
   account confirmed without a password, which made the invitation unusable. Such an account is confirmed only by
