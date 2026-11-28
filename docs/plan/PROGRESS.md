@@ -62,16 +62,10 @@ DA-1…DA-12 2026-11-27'de DECISIONS'a işlendi: D-099 (DA-1…6), D-100 (DA-7, 
 
 | İş | Neden | Ne gerekli |
 |---|---|---|
-| Tam test paketinin SQL Server ve PostgreSQL katmanları (Faz 6e doğrulaması, 98 test) | Kullanıcı kararı (2026-11-27): 6e'de koşmaz | Faz 10 bittikten sonra, 0.2.0 tag'inden önce Docker açıkken `dotnet test --solution NovaCore.slnx` |
-| CodeRabbit CLI incelemesi (Faz 8) | "session could not be authenticated" | `coderabbit auth login`, sonra `coderabbit review --agent --base main` |
-| SonarCloud: `dast.yml:43` S2068 ("password") | V6e-1'in false positive'i (değer `openssl rand` ifadesi); kalite kapısını kırmızı yapıyor | Kullanıcı SonarCloud'da "Safe/False positive" işaretler (L96 ile birlikte) |
-| Dependabot #21 (`global.json` → SDK 10.0.403) | Bu makinede yalnız 10.0.300 kurulu (F9.3 kuralı) | SDK 10.0.403 kurulur, PR merge edilir |
-| CodeRabbit PR #35 …609, …617, …626: `novacore-night/SKILL.md` §1.4 (PROGRESS düzenlemesini orkestratör commit'ler), §3.2 stash `-u`, §4.5 birleşmemiş fazdan açılan branch | Koşu `.claude/` altına yazmaz | Kullanıcı skill'i düzenler ya da onaylar |
-| CodeRabbit PR #35 …648: DECISIONS D-094 3 hücre, D-095 7 hücre (D-094'ün gerekçe ve onay hücreleri D-095'te) | DECISIONS koşuda yazılmaz (D-096 (5)) | Kullanıcı hücreleri taşır |
-| Dependabot #48, #42, #41, #30, #28 | Güncellemeleri branch'te yapıldı; Dependabot `main`'e merge'den sonra kendisi kapatmazsa | Merge'den sonra açık kalanları kapatmak |
-| DA-13…DA-15'i DECISIONS'a işlemek | Koşu DECISIONS'a yazmaz (D-096 (6)) | Tek düzenlemeyle D-kaydı |
-| `v0.2.0` tag'i ve release.yml | Tag ve yayın ön onaylı değil (D-102 (1)) | Tam paket yeşil, SonarCloud kalite kapısı yeşil, sonra tag |
-| SonarCloud'un CORS bulgusunu "false positive" işaretlemek (L96) | Dış işlem; `AllowAnyOrigin` yalnız Development'ta (`CoreWebExtensions.cs:182`) | Kullanıcı SonarCloud'da işaretler |
+| Tag öncesi düzeltmelerin PR'ı (`faz/10-tag-oncesi`) | Merge ve tag kullanıcının onayıyla (D-102 (1)) | CI yeşil, merge, sonra `v0.2.0` tag'i |
+| `v0.2.0` tag'i ve release.yml | Tag ve yayın ön onaylı değil (D-102 (1)) | Ön koşullar tamam (2026-11-28): tam paket yeşil, SonarCloud kapısı yeşil, CodeRabbit CLI incelemesi koştu. Kullanıcı onayıyla tag |
+| DECISIONS'ı `protectedPaths`'e geri eklemek (D-102 (12)) | Sürüm yayımlandıktan sonra | `.claude/hooks/package-policy.json` |
+| Dependabot #52…#56 | 0.2.0'dan sonra açıldı | Sonraki bakımda |
 
 ## Adımlar
 
@@ -92,6 +86,8 @@ Yalnız cevabı beklenen sorular. Cevaplanan soru cevabıyla birlikte arşivin "
 
 **2026-11-28, Faz 10 kapandı ve merge edildi (PR #50, `9028e20`, D-106 (3) ön onayı, CI yeşil; gece koşusu).** Adımları ve doğrulaması arşivin "Adımlar" bölümünde. `main` 0.2.0'a hazır: `VersionPrefix` 0.2.0, PublicAPI Shipped, CHANGELOG `[0.2.0] - 2026-11-28`, baseline 0.1.0'a karşı package validation CI'da yeşil.
 
-- **Yapılmayan (kullanıcıda):** `v0.2.0` tag'i ve release.yml (D-102 (1)); tag'den önce Docker açıkken tam paket (SQL Server, PostgreSQL katmanları, D-106 (4)); SonarCloud kalite kapısı (S2068, L96 işaretleri); DA-13…DA-15'in DECISIONS'a işlenmesi; sonra `protectedPaths`'e DECISIONS'ın geri eklenmesi (D-032, D-102 (12)). Kullanıcıya kalanlar tablosu güncel.
+- **Tam paket (D-106 (4)), 2026-11-28:** `main` (`789c260`) üzerinde Docker açıkken `dotnet test --solution NovaCore.slnx`: 835/835 geçti, 0 atlandı (SQL Server ve PostgreSQL katmanları dahil), 8 dk. CodeRabbit CLI girişi yapıldı; Faz 8'in CLI incelemesi PR #35 merge edildiği için düştü.
+- **Tag öncesi işler (kullanıcının isteğiyle, 2026-11-28):** DA-13…DA-15 → D-107; D-094/D-095 hücreleri düzeltildi; `novacore-night` skill'ine CodeRabbit'in PR #35 notları (…609, …617, …626) işlendi; Dependabot #48 kapatıldı; SonarCloud'da S2068 ve S5122 (L96) false positive işaretlendi, kalite kapısı OK. SDK 10.0.404 kuruldu, `global.json` (kök ve şablon) ona geçti (Dependabot #51'in yerine).
+- **CodeRabbit CLI (D-102 (11)):** sürüm aralığı 156 dosya, ücretsiz sınır 150: `src/` `v0.1.0`'a karşı incelendi, 12 bulgu. Düzeltilen (önce kırmızı test): 429 nesnesi her istekte yeni (`RecipientEmailLimitTests`), seeder adresleri metinle karşılaştırır (`ClientSeedTests`). Yanlış pozitif: `PublicAPI.Shipped` (D-102 (1)), `PasswordResetCodes` iadesi (bilinçli "sıkı taraf"). Sekizi koşuluyla SONRAYA'da; kayıt yarışının düzeltmesi CI'da kararsız çıktı (kazananın eşzamanlı yazması), geri alındı ve onlardan biri.
 - **Sürprizler:** Dependabot #48 paketlenen projelere doğrudan `PackageReference` ekliyordu (alınmadı). Baseline SDK'da her restore'da `PackageDownload` olarak giriyor (DA-15, R-162); kök `nuget.config` `auditSources` olmadan kimliksiz restore'u kırabilirdi (V10-1). `AllowRegistration=false` iken anonim `POST /register` 404 değil 401 alır (fallback policy).
 - **Sıradaki tag'den önce bilinmesi gerekenler:** baseline sürümü iki yerde (ci.yml `package-validation`, release.yml), her sürümde birlikte yükselir. Q-40 sürüyor.

@@ -537,7 +537,7 @@ kod güncellemeyle değişmez; yeni bir şablon özelliğini istiyorsanız yeni 
 
 Bu bölüm NovaCore'un kendisini (paketler, referans Api host'u, Catalog ve Payments modülleri) geliştirmek içindir.
 
-Gereksinim: **.NET 10 SDK**, tam olarak `global.json`'daki sürüm (10.0.300; `rollForward: disable`, lock dosyaları için),
+Gereksinim: **.NET 10 SDK**, tam olarak `global.json`'daki sürüm (10.0.404; `rollForward: disable`, lock dosyaları için),
 **SQL Server** (yerel instance, Windows auth — bkz. `appsettings.json`; Api host'u SQL Server seçer).
 
 ```bash

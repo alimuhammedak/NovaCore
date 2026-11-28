@@ -32,8 +32,8 @@ Kullanıcının bu skill'i çağırması şunlara izindir, ayrıca sorulmaz:
 1. `wc -c docs/plan/PROGRESS.md`. 25 KB'ı aşıyorsa önce D-097 (2)'yi uygula (kapanan kayıtları arşive taşı).
 2. Oku: `docs/plan/PROGRESS.md` (tamamı), `docs/plan/DECISIONS.md`'de "Yapılmayacaklar" bölümü ile D-096, D-097 ve D-106 satırları (`grep -n "^| D-09[67]\|^| D-106"`), `docs/plan/PLAN.md`'de "Genel kurallar" ve sıradaki fazın bölümü.
 3. `git status --short`, `git branch --show-current`, `git log --oneline -5`.
-4. İzlenen bir dosyada commit'lenmemiş değişiklik varsa yarım kalmış bir adımdır: diff'in özetini oku ve adımı bir yazan alt ajana "yarım kalanı tamamla" diye ver. İzlenmeyen `.agents/`, `.codex/`, `AGENTS.md` dosyalarına dokunulmaz (Q-40).
-5. PROGRESS'in "İş kuyruğu"ndan sıradaki işi seç, durumunu `🔄` yap.
+4. `docs/plan/PROGRESS.md` dışındaki izlenen bir dosyada commit'lenmemiş değişiklik varsa yarım kalmış bir adımdır: diff'in özetini oku ve adımı bir yazan alt ajana "yarım kalanı tamamla" diye ver. PROGRESS.md'deki commit'lenmemiş değişikliği alt ajana verme (ona yazamaz): kendin oku, gerekiyorsa düzelt ve `faz<id>: record <adım-id>` ile commit'le. İzlenmeyen `.agents/`, `.codex/`, `AGENTS.md` dosyalarına dokunulmaz (Q-40).
+5. PROGRESS'in "İş kuyruğu"ndan sıradaki işi seç, durumunu `🔄` yap ve bunu alt ajanı göndermeden önce `faz<id>: start <adım-id>` commit'iyle kaydet (§3.2 çalışma ağacının temiz olmasını ister).
 
 ## 2. Alt ajanlar
 
@@ -87,7 +87,7 @@ Rapor, en çok 150 kelime: commit hash'i; koşulan test sınıfları ve sonuçla
    - `git log -1 --stat | tail -15`: commit yalnız adımın dosyalarına dokunmuş olmalı,
    - `dotnet build NovaCore.slnx -v q 2>&1 | tail -5`: 0 uyarı, 0 hata.
 
-   Biri tutmuyorsa aynı alt ajana (`SendMessage`) düzelttir. İki denemeden sonra da tutmuyorsa adımı "Kullanıcıya kalanlar"a yaz; çalışma ağacı kirliyse `git stash push -m "night: <adım-id> yarım"` ile kenara al (silme) ve stash'i tabloda belirt.
+   Biri tutmuyorsa aynı alt ajana (`SendMessage`) düzelttir. İki denemeden sonra da tutmuyorsa adımı "Kullanıcıya kalanlar"a yaz; çalışma ağacı kirliyse `git stash push -u -m "night: <adım-id> yarım" -- <adımın dosyaları>` ile kenara al (silme; `-u` izlenmeyen yeni dosyaları da alır, yoksa sonraki adımın build'ine karışır; yolları açıkça ver ki `.agents/`, `.codex/`, `AGENTS.md` stash'e girmesin) ve stash'i tabloda belirt.
 3. **PROGRESS:** `- [x] <adım-id> (<kısa-hash>): <not>`. Not en çok iki satırdır (D-097 (4)). Karar adaylarını `DA-n` olarak, kullanıcıya kalanları kendi tablosuna yaz. Commit `faz<id>: record <adım-id>`, sonuna attribution satırı; ardından `git push` (ilk push'ta `-u origin <branch>`).
 4. Sıradaki adım.
 
@@ -114,7 +114,7 @@ Rapor, en çok 150 kelime: commit hash'i; koşulan test sınıfları ve sonuçla
    - commit `faz<id>: record PR #N's merge in PROGRESS`, `git push`.
 
    Tutmuyorsa ve iki düzeltme turundan sonra da tutmuyorsa merge **yapılmaz**: PR açık kalır, "Kullanıcıya kalanlar"a yazılır.
-6. **Sıradaki fazın branch'i:** `git switch -c faz/<id>-<kısa-ad>`, `main`'den; önceki faz merge edilemediyse onun branch'inden (PROGRESS'e not). Faz satırını `🔄 devam ediyor` yap.
+6. **Sıradaki fazın branch'i:** `git switch -c faz/<id>-<kısa-ad>`, `main`'den; önceki faz merge edilemediyse onun branch'inden (PROGRESS'e not). Faz satırını `🔄 devam ediyor` yap. Böyle bağımlı bir fazın PR'ı, önceki faz merge edilmeden merge **edilmez** (yoksa önceki fazın açık bulgulu commit'leri bu PR'la `main`'e girer): önceki faz merge edilince bağımlı branch `main`'le güncellenir ve PR yalnız kendi fazının diff'ini gösterir; o zamana kadar PR "Kullanıcıya kalanlar"dadır.
 
 ## 5. Kuyruk
 

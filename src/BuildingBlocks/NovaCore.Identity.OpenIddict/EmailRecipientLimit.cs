@@ -28,8 +28,11 @@ namespace NovaCore.Identity.OpenIddict;
 /// </remarks>
 internal sealed class EmailRecipientLimit : IDisposable
 {
-    /// <summary>The 429 every refused address gets, whether or not it has an account.</summary>
-    public static ProblemHttpResult TooManyEmails { get; } = TypedResults.Problem(
+    /// <summary>
+    /// The 429 every refused address gets, whether or not it has an account. A new one each time: the problem details
+    /// writer fills each response's <c>instance</c> and <c>traceId</c> into the object it writes.
+    /// </summary>
+    public static ProblemHttpResult TooManyEmails => TypedResults.Problem(
         detail: "Too many emails were asked for this address. Try again later.",
         statusCode: StatusCodes.Status429TooManyRequests,
         title: "Too many requests",

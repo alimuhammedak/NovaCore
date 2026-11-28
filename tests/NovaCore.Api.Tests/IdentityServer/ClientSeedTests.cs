@@ -78,6 +78,29 @@ public sealed class ClientSeedTests(ClientSeedTests.Fixture fixture) : IClassFix
         Assert.Equal(HttpStatusCode.Unauthorized, (await RequestTokenAsync("reporter", ReporterSecret)).StatusCode);
     }
 
+    [Fact]
+    public async Task A_redirect_address_spelled_differently_is_written_as_configured()
+    {
+        await SeedAsync(Configured());
+        var clients = Configured();
+        var worker = clients.Single(client => string.Equals(client.ClientId, "worker", StringComparison.Ordinal));
+        worker.RedirectUris = [new Uri("https://client.example/callback")];
+        await SeedAsync(clients);
+
+        // Uri equality calls these two the same address; OpenIddict compares the stored text, so the seed must write it.
+        worker.RedirectUris = [new Uri("https://client.example:443/callback")];
+        await SeedAsync(clients);
+
+        await using var scope = _host.Services.CreateAsyncScope();
+        var applications = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
+        var application = await applications.FindByClientIdAsync("worker", TestContext.Current.CancellationToken);
+        Assert.NotNull(application);
+        var stored = await applications.GetRedirectUrisAsync(application, TestContext.Current.CancellationToken);
+        Assert.Equal(["https://client.example:443/callback"], stored);
+
+        await SeedAsync(Configured());
+    }
+
     // The host's clients as configured; a test changes its copy only, so the host's options stay as they were.
     private List<IdentityClientOptions> Configured() =>
     [
