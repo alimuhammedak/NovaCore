@@ -35,7 +35,7 @@ jobs:
       # The release the packages are validated against (Y-23): each library package is compared with its previous
       # version and pack fails on a binary breaking change. Change it here and in ci.yml's package-validation job
       # together, to the version just released (docs/plan/RESEARCH.md R-162).
-      PACKAGE_BASELINE_VERSION: 0.1.0
+      PACKAGE_BASELINE_VERSION: 0.2.0
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

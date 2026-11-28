@@ -29,13 +29,13 @@
 | 8 | ✅ tamam | `faz/8-bassiz-giris` | 2026-11-09 | 2026-11-14 | 2026-11-27 (kullanıcı onayı, PR #35 merge commit'i `611903f`; CodeRabbit'in 12 yorumu sonradan bulgu olarak okunur) |
 | 9 | ✅ tamam | `faz/9-bakim` (`faz/8-bassiz-giris` + `main`) | 2026-11-13 | 2026-11-14 | 2026-11-27 (kullanıcı onayı, PR #36 merge commit'i `06316de`) |
 | 6e | ✅ tamam (F6e.3 D-102 (2); SQL Server/PostgreSQL katmanları Faz 10'dan sonra, tag'den önce) | `faz/6e-dinamik-denetim` (PR #37, `d2be1d1`) + `faz/6e-dast-ilk-kosu` | 2026-11-13 | 2026-11-27 | 2026-11-27 (kullanıcı onayı, PR #49 merge commit'i `83ad2ef`; CI yeşil) |
-| 10 | ✅ tamam (tag ve tam paketin Docker katmanları kullanıcıda, D-106 (4)) | `faz/10-surum-0.2.0` (`main`'den, `21a3c7e`) | 2026-11-28 | 2026-11-28 | 2026-11-28 (D-106 (3) ön onayı, PR #50 merge commit'i `9028e20`; CI yeşil) |
+| 10 | ✅ tamam; `v0.2.0` yayımlandı (2026-11-28, kullanıcı onayı, tag PR #57'nin merge commit'i `1db1187` üzerinde, release.yml yeşil, 9 paket GitHub Packages'ta) | `faz/10-surum-0.2.0` (`main`'den, `21a3c7e`) | 2026-11-28 | 2026-11-28 | 2026-11-28 (D-106 (3) ön onayı, PR #50 merge commit'i `9028e20`; CI yeşil) |
 
 Durum değerleri: `⏳ başlamadı` · `🔄 devam ediyor` · `⏸ duraklatıldı` (devir notuna bak) · `✅ tamam`
 
 ## Gece koşusu (D-096)
 
-Durum: **bitti (2026-11-28), Faz 10 merge edildi (PR #50).** Sonraki adım kullanıcıda: DA-13…DA-15'i DECISIONS'a işlemek, tam paket, `v0.2.0` tag'i. Önceki koşu (Faz 8, 9, 6e) 2026-11-14'te bitti; PR #35, #36, #37 2026-11-27'de merge edildi. Kullanıcı `/novacore-night` ile başlatır; kurallar `.claude/skills/novacore-night/SKILL.md`'de. Koşu her turda bu bölümü okur ve günceller. Yerel test adım başına ~2 dk ile sınırlı; tam paket (SQL Server, PostgreSQL dahil) merge'den sonra, tag'den önce yerelde (D-106).
+Durum: **bitti (2026-11-28), Faz 10 merge edildi (PR #50), tag öncesi işler PR #57 ile merge edildi, `v0.2.0` yayımlandı.** Önceki koşu (Faz 8, 9, 6e) 2026-11-14'te bitti. Kullanıcı `/novacore-night` ile başlatır; kurallar `.claude/skills/novacore-night/SKILL.md`'de. Koşu her turda bu bölümü okur ve günceller.
 
 ### İş kuyruğu
 
@@ -62,9 +62,6 @@ DA-1…DA-12 2026-11-27'de DECISIONS'a işlendi: D-099 (DA-1…6), D-100 (DA-7, 
 
 | İş | Neden | Ne gerekli |
 |---|---|---|
-| Tag öncesi düzeltmelerin PR'ı (`faz/10-tag-oncesi`) | Merge ve tag kullanıcının onayıyla (D-102 (1)) | CI yeşil, merge, sonra `v0.2.0` tag'i |
-| `v0.2.0` tag'i ve release.yml | Tag ve yayın ön onaylı değil (D-102 (1)) | Ön koşullar tamam (2026-11-28): tam paket yeşil, SonarCloud kapısı yeşil, CodeRabbit CLI incelemesi koştu. Kullanıcı onayıyla tag |
-| DECISIONS'ı `protectedPaths`'e geri eklemek (D-102 (12)) | Sürüm yayımlandıktan sonra | `.claude/hooks/package-policy.json` |
 | Dependabot #52…#56 | 0.2.0'dan sonra açıldı | Sonraki bakımda |
 
 ## Adımlar
@@ -89,5 +86,6 @@ Yalnız cevabı beklenen sorular. Cevaplanan soru cevabıyla birlikte arşivin "
 - **Tam paket (D-106 (4)), 2026-11-28:** `main` (`789c260`) üzerinde Docker açıkken `dotnet test --solution NovaCore.slnx`: 835/835 geçti, 0 atlandı (SQL Server ve PostgreSQL katmanları dahil), 8 dk. CodeRabbit CLI girişi yapıldı; Faz 8'in CLI incelemesi PR #35 merge edildiği için düştü.
 - **Tag öncesi işler (kullanıcının isteğiyle, 2026-11-28):** DA-13…DA-15 → D-107; D-094/D-095 hücreleri düzeltildi; `novacore-night` skill'ine CodeRabbit'in PR #35 notları (…609, …617, …626) işlendi; Dependabot #48 kapatıldı; SonarCloud'da S2068 ve S5122 (L96) false positive işaretlendi, kalite kapısı OK. SDK 10.0.404 kuruldu, `global.json` (kök ve şablon) ona geçti (Dependabot #51'in yerine).
 - **CodeRabbit CLI (D-102 (11)):** sürüm aralığı 156 dosya, ücretsiz sınır 150: `src/` `v0.1.0`'a karşı incelendi, 12 bulgu. Düzeltilen (önce kırmızı test): 429 nesnesi her istekte yeni (`RecipientEmailLimitTests`), seeder adresleri metinle karşılaştırır (`ClientSeedTests`). Yanlış pozitif: `PublicAPI.Shipped` (D-102 (1)), `PasswordResetCodes` iadesi (bilinçli "sıkı taraf"). Sekizi koşuluyla SONRAYA'da; kayıt yarışının düzeltmesi CI'da kararsız çıktı (kazananın eşzamanlı yazması), geri alındı ve onlardan biri.
+- **Sürüm (2026-11-28, kullanıcı onayı):** PR #57 CI yeşilken merge edildi (`1db1187`), `v0.2.0` tag'i atıldı, release.yml yeşil (9 paket). Ardından baseline 0.2.0'a yükseldi (ci.yml, release.yml) ve DECISIONS `protectedPaths`'e geri eklendi (D-102 (12)).
 - **Sürprizler:** Dependabot #48 paketlenen projelere doğrudan `PackageReference` ekliyordu (alınmadı). Baseline SDK'da her restore'da `PackageDownload` olarak giriyor (DA-15, R-162); kök `nuget.config` `auditSources` olmadan kimliksiz restore'u kırabilirdi (V10-1). `AllowRegistration=false` iken anonim `POST /register` 404 değil 401 alır (fallback policy).
 - **Sıradaki tag'den önce bilinmesi gerekenler:** baseline sürümü iki yerde (ci.yml `package-validation`, release.yml), her sürümde birlikte yükselir. Q-40 sürüyor.
