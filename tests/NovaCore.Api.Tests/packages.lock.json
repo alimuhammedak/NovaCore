@@ -939,38 +939,38 @@
       },
       "OpenIddict.Abstractions": {
         "type": "Transitive",
-        "resolved": "7.8.0",
-        "contentHash": "sZYIldgCPse6qzl8GURqQgD8dCnnGzJndSwHYYv+13PECz9POUcFBnEnPZhzXRn/dY7dC7ALBud90jMrGa6dHQ==",
+        "resolved": "7.9.0",
+        "contentHash": "6Y2tUNZp1dpsdNqrEA9kumCuR+OzY2xtXQcwV81IaR+WPgLELnORiVp4kFr0IIa1hsCZS5MjnIL85UJcKZxtTQ==",
         "dependencies": {
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.14",
-          "Microsoft.Extensions.Primitives": "10.0.14",
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.15",
+          "Microsoft.Extensions.Primitives": "10.0.15",
           "Microsoft.IdentityModel.Tokens": "8.23.0"
         }
       },
       "OpenIddict.Core": {
         "type": "Transitive",
-        "resolved": "7.8.0",
-        "contentHash": "i4ZjcZ4PHxuNWuIbyh1doUTHY89+fbtxdBdimBEgqd1RPQV+N6e8HrmcQXYLs80fvnoTxLauTb4Rh/kTlP+h0g==",
+        "resolved": "7.9.0",
+        "contentHash": "lG6zJU5ofZVl7Pck1BdR3Gn3YqgA13RCd8n7G7SEELgQhBjn6H4IUHB/Th35fRB21saOfL73+AVTGv5p+60qWQ==",
         "dependencies": {
-          "Microsoft.Extensions.Caching.Memory": "10.0.14",
-          "Microsoft.Extensions.Logging": "10.0.14",
-          "Microsoft.Extensions.Options": "10.0.14",
-          "OpenIddict.Abstractions": "7.8.0"
+          "Microsoft.Extensions.Caching.Memory": "10.0.15",
+          "Microsoft.Extensions.Logging": "10.0.15",
+          "Microsoft.Extensions.Options": "10.0.15",
+          "OpenIddict.Abstractions": "7.9.0"
         }
       },
       "OpenIddict.EntityFrameworkCore.Models": {
         "type": "Transitive",
-        "resolved": "7.8.0",
-        "contentHash": "hDH51NOYcedXxfG/hHtz6nVFPdj57EnDleT1f95at5DQwUDDzfmkBMHYh2bSawK7UgmEF37juM4kjjZGlyf/ig=="
+        "resolved": "7.9.0",
+        "contentHash": "OyBBGAy2PoRK8v4imAfTUtd/qxXTIMwaxBQTtIF+ORH2GY1ejTTUu0pFC8b6gflRAgSrfYI+yKmURrPgq4FjWg=="
       },
       "OpenIddict.Server": {
         "type": "Transitive",
-        "resolved": "7.8.0",
-        "contentHash": "eNc7hysh/yJ47Sd0mu/w97RzRcLE/cL4nHHAHZPPL/3tj1aYJZIxx9Xr4n7qZbUQTTjXmy1OkafeBgPuSsWR7w==",
+        "resolved": "7.9.0",
+        "contentHash": "anz/rGydfPvQ3GYF+Gj8YNRecnf51o2nnneTDAEDgKbwJlNcC2yIkRWnhOfSQeKek6x2W7yGgzOCXz/222reWA==",
         "dependencies": {
-          "Microsoft.Extensions.Logging": "10.0.14",
+          "Microsoft.Extensions.Logging": "10.0.15",
           "Microsoft.IdentityModel.JsonWebTokens": "8.23.0",
-          "OpenIddict.Abstractions": "7.8.0"
+          "OpenIddict.Abstractions": "7.9.0"
         }
       },
       "OpenTelemetry": {
@@ -1322,7 +1322,7 @@
       "BMD.NovaCore.AspNetCore": {
         "type": "Project",
         "dependencies": {
-          "BMD.NovaCore.Abstractions": "[0.1.0, )",
+          "BMD.NovaCore.Abstractions": "[0.2.0, )",
           "Microsoft.AspNetCore.Authentication.JwtBearer": "[10.0.15, )",
           "Microsoft.AspNetCore.OpenApi": "[10.0.15, )",
           "Microsoft.Extensions.Caching.Hybrid": "[10.11.1, )",
@@ -1332,7 +1332,7 @@
       "BMD.NovaCore.EntityFrameworkCore": {
         "type": "Project",
         "dependencies": {
-          "BMD.NovaCore.Abstractions": "[0.1.0, )",
+          "BMD.NovaCore.Abstractions": "[0.2.0, )",
           "Microsoft.EntityFrameworkCore": "[10.0.15, )",
           "Microsoft.EntityFrameworkCore.Relational": "[10.0.15, )",
           "Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore": "[10.0.15, )",
@@ -1343,17 +1343,17 @@
       "BMD.NovaCore.Identity.OpenIddict": {
         "type": "Project",
         "dependencies": {
-          "BMD.NovaCore.AspNetCore": "[0.1.0, )",
+          "BMD.NovaCore.AspNetCore": "[0.2.0, )",
           "Microsoft.AspNetCore.Identity.EntityFrameworkCore": "[10.0.15, )",
-          "OpenIddict.EntityFrameworkCore": "[7.8.0, )",
-          "OpenIddict.Server.AspNetCore": "[7.8.0, )"
+          "OpenIddict.EntityFrameworkCore": "[7.9.0, )",
+          "OpenIddict.Server.AspNetCore": "[7.9.0, )"
         }
       },
       "BMD.NovaCore.MultiTenancy": {
         "type": "Project",
         "dependencies": {
-          "BMD.NovaCore.AspNetCore": "[0.1.0, )",
-          "BMD.NovaCore.EntityFrameworkCore": "[0.1.0, )",
+          "BMD.NovaCore.AspNetCore": "[0.2.0, )",
+          "BMD.NovaCore.EntityFrameworkCore": "[0.2.0, )",
           "Microsoft.EntityFrameworkCore.Relational": "[10.0.15, )"
         }
       },
@@ -1384,49 +1384,49 @@
       "novacore.api": {
         "type": "Project",
         "dependencies": {
-          "BMD.NovaCore.AspNetCore": "[0.1.0, )",
-          "BMD.NovaCore.EntityFrameworkCore": "[0.1.0, )",
-          "BMD.NovaCore.Identity.OpenIddict": "[0.1.0, )",
-          "BMD.NovaCore.MultiTenancy": "[0.1.0, )",
-          "BMD.NovaCore.OpenTelemetry": "[0.1.0, )",
-          "BMD.NovaCore.Scalar": "[0.1.0, )",
-          "BMD.NovaCore.Serilog": "[0.1.0, )",
+          "BMD.NovaCore.AspNetCore": "[0.2.0, )",
+          "BMD.NovaCore.EntityFrameworkCore": "[0.2.0, )",
+          "BMD.NovaCore.Identity.OpenIddict": "[0.2.0, )",
+          "BMD.NovaCore.MultiTenancy": "[0.2.0, )",
+          "BMD.NovaCore.OpenTelemetry": "[0.2.0, )",
+          "BMD.NovaCore.Scalar": "[0.2.0, )",
+          "BMD.NovaCore.Serilog": "[0.2.0, )",
           "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.15, )",
-          "NovaCore.Modules.Catalog": "[0.1.0, )",
-          "NovaCore.Modules.Payments": "[0.1.0, )",
+          "NovaCore.Modules.Catalog": "[0.2.0, )",
+          "NovaCore.Modules.Payments": "[0.2.0, )",
           "System.Security.Cryptography.Pkcs": "[10.0.15, )"
         }
       },
       "novacore.modules.catalog": {
         "type": "Project",
         "dependencies": {
-          "BMD.NovaCore.AspNetCore": "[0.1.0, )",
-          "BMD.NovaCore.EntityFrameworkCore": "[0.1.0, )",
-          "NovaCore.Modules.Catalog.Contracts": "[0.1.0, )",
-          "NovaCore.Modules.Payments.Contracts": "[0.1.0, )",
+          "BMD.NovaCore.AspNetCore": "[0.2.0, )",
+          "BMD.NovaCore.EntityFrameworkCore": "[0.2.0, )",
+          "NovaCore.Modules.Catalog.Contracts": "[0.2.0, )",
+          "NovaCore.Modules.Payments.Contracts": "[0.2.0, )",
           "Riok.Mapperly": "[4.3.1, )"
         }
       },
       "novacore.modules.catalog.contracts": {
         "type": "Project",
         "dependencies": {
-          "BMD.NovaCore.Abstractions": "[0.1.0, )"
+          "BMD.NovaCore.Abstractions": "[0.2.0, )"
         }
       },
       "novacore.modules.payments": {
         "type": "Project",
         "dependencies": {
-          "BMD.NovaCore.AspNetCore": "[0.1.0, )",
-          "BMD.NovaCore.EntityFrameworkCore": "[0.1.0, )",
-          "NovaCore.Modules.Catalog.Contracts": "[0.1.0, )",
-          "NovaCore.Modules.Payments.Contracts": "[0.1.0, )",
+          "BMD.NovaCore.AspNetCore": "[0.2.0, )",
+          "BMD.NovaCore.EntityFrameworkCore": "[0.2.0, )",
+          "NovaCore.Modules.Catalog.Contracts": "[0.2.0, )",
+          "NovaCore.Modules.Payments.Contracts": "[0.2.0, )",
           "Riok.Mapperly": "[4.3.1, )"
         }
       },
       "novacore.modules.payments.contracts": {
         "type": "Project",
         "dependencies": {
-          "BMD.NovaCore.Abstractions": "[0.1.0, )"
+          "BMD.NovaCore.Abstractions": "[0.2.0, )"
         }
       },
       "Microsoft.AspNetCore.Authentication.JwtBearer": {
@@ -1557,22 +1557,22 @@
       },
       "OpenIddict.EntityFrameworkCore": {
         "type": "CentralTransitive",
-        "requested": "[7.8.0, )",
-        "resolved": "7.8.0",
-        "contentHash": "a/06kBSNmiyl8tKeqvVDyf5HUeaxEWDAL/Qg+NqIPvu2eiTJ7/T97UM4EkDao/uNIDFv1sCCxlLGeQ8ekMIcAA==",
+        "requested": "[7.9.0, )",
+        "resolved": "7.9.0",
+        "contentHash": "21aUo9NccXZuc7rfrizj6u5py9dKAjeH8S3uTT7aC0hZ6ab/p+i9vk+NhjqUlYNkhVW7ORAphzn9yieIm4EolQ==",
         "dependencies": {
-          "Microsoft.EntityFrameworkCore.Relational": "10.0.14",
-          "OpenIddict.Core": "7.8.0",
-          "OpenIddict.EntityFrameworkCore.Models": "7.8.0"
+          "Microsoft.EntityFrameworkCore.Relational": "10.0.15",
+          "OpenIddict.Core": "7.9.0",
+          "OpenIddict.EntityFrameworkCore.Models": "7.9.0"
         }
       },
       "OpenIddict.Server.AspNetCore": {
         "type": "CentralTransitive",
-        "requested": "[7.8.0, )",
-        "resolved": "7.8.0",
-        "contentHash": "cTolzcGYJL5oYIve3Z/Kb8LmIM0+xFRvZnmVAKoJDIVweqSJ/+uIfSqQ7kDx9jBxBX5Bj4lW3ciiP3Yqjs+oiA==",
+        "requested": "[7.9.0, )",
+        "resolved": "7.9.0",
+        "contentHash": "yJAurwPRCel+FgObtbi+vlhEBxh5OcZEsHAnMLLLKwoT5T2uK9biaVEOAHtvw2hrg7jONDhUs9xW+AIuUsWj6A==",
         "dependencies": {
-          "OpenIddict.Server": "7.8.0"
+          "OpenIddict.Server": "7.9.0"
         }
       },
       "OpenTelemetry.Exporter.OpenTelemetryProtocol": {
