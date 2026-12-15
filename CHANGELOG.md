@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The packages are published to nuget.org, so installing them needs no token. 0.2.0's library packages go there
+  unchanged, the same files the release built; earlier versions and the 0.2.0 template stay on GitHub Packages only.
+  New releases are no longer pushed to GitHub Packages.
+- Template: the generated `nuget.config` has nuget.org as its only source, and the generated CI needs no
+  `NOVACORE_PACKAGES_TOKEN` secret.
+
 ## [0.2.0] - 2026-11-28
 
 ### Added

@@ -63,6 +63,8 @@ DA-1…DA-12 2026-11-27'de DECISIONS'a işlendi: D-099 (DA-1…6), D-100 (DA-7, 
 | İş | Neden | Ne gerekli |
 |---|---|---|
 | Dependabot #52…#56 | 0.2.0'dan sonra açıldı | Sonraki bakımda |
+| nuget.org kurulumu (D-108, 2026-12-16) | Hesap ve politikalar yalnız kullanıcının | nuget.org hesabı; iki Trusted Publishing politikası (owner `alimuhammedak`, repo `NovaCore`; `release.yml` + environment `release`, `republish.yml` + environment `republish`); GitHub'da `republish` environment'ı (gözden geçiren: sahip, yalnız `main`); repo değişkeni `NUGET_USER`; `BMD` önek başvurusu (D-048 (1)) |
+| 0.2.0'ı nuget.org'a taşımak (D-108 (4)) | Merge ve yayın kullanıcının | Bu değişiklik `main`'e girdikten sonra Actions → "Republish to nuget.org" → `0.2.0`; artifact 2027-02-26'da silinir. Ardından baseline'ın GitHub Packages'tan çıkarılması (SONRAYA-BIRAKILANLAR) |
 
 ## Adımlar
 

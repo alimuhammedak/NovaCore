@@ -1,6 +1,6 @@
 name: Release
 
-# Packs the NuGet packages and pushes them to GitHub Packages when a v* tag is pushed (docs/plan/DECISIONS.md D-013).
+# Packs the NuGet packages and pushes them to nuget.org when a v* tag is pushed (docs/plan/DECISIONS.md D-013, D-108).
 # The version comes from VersionPrefix in Directory.Build.props. The tag must name that same version; anything after
 # the first '-' becomes the prerelease suffix: v0.1.0 -> 0.1.0, v0.1.0-preview.1 -> 0.1.0-preview.1.
 on:
@@ -20,7 +20,8 @@ concurrency:
 # Two jobs (D-051 (6)): `build` compiles, tests and packs with read-only access, so the code it runs (tests, analyzers,
 # build-time packages) can neither publish nor sign. `publish` builds nothing: it signs the build provenance of the
 # packages it is handed and pushes them, in the `release` environment, which waits for the owner's approval and only
-# accepts v* tags.
+# accepts v* tags. nuget.org's Trusted Publishing policy for this file names that environment, so no other job can get
+# a push key.
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -123,9 +124,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: release
+    # id-token: write is for both the attestations and nuget.org's Trusted Publishing.
     permissions:
       contents: read
-      packages: write
       id-token: write
       attestations: write
     env:
@@ -158,16 +159,21 @@ jobs:
             artifacts/*.snupkg
             artifacts/sbom/*.cdx.json
 
-      # Only .nupkg: GitHub Packages rejects .snupkg symbol packages (R-039), which stay in the workflow artifact above.
-      # The feed is passed here instead of through setup-dotnet's source-url, which would add it to the restore sources
-      # too (R-043). The key is the job's own short-lived GITHUB_TOKEN.
-      - name: Push to GitHub Packages
+      # Trusted Publishing (D-108): the job's OIDC token is exchanged for a nuget.org API key that lives one hour. No key
+      # is stored anywhere. NUGET_USER is a repository variable, not a secret: the nuget.org account (profile) name
+      # that owns the policy.
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        id: nuget
+        with:
+          user: ${{ vars.NUGET_USER }}
+
+      # Each .snupkg goes with its .nupkg to nuget.org's symbol server. The source is passed here instead of through
+      # setup-dotnet's source-url, which would add it to the restore sources too (R-043).
+      - name: Push to nuget.org
         env:
-          FEED_OWNER: ${{ github.repository_owner }}
-          NUGET_API_KEY: ${{ secrets.GITHUB_TOKEN }}
+          NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
         run: >
           dotnet nuget push "artifacts/*.nupkg"
-          --source "https://nuget.pkg.github.com/$FEED_OWNER/index.json"
+          --source https://api.nuget.org/v3/index.json
           --api-key "$NUGET_API_KEY"
           --skip-duplicate
-          --no-symbols

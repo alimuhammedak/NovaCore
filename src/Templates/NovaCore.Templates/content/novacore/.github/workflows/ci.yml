@@ -33,12 +33,8 @@ jobs:
         with:
           global-json-file: global.json
 
-      # The NovaCore packages come from GitHub Packages (nuget.config). Store a token with read:packages as the repository
-      # secret NOVACORE_PACKAGES_TOKEN; NuGet reads the "novacore" source's credentials from this variable. Only the
-      # steps that reach the feed get it. A high or critical vulnerability in any package fails restore (NuGet audit).
+      # A high or critical vulnerability in any package fails restore (NuGet audit).
       - name: Restore
-        env:
-          NuGetPackageSourceCredentials_novacore: Username=${{ github.actor }};Password=${{ secrets.NOVACORE_PACKAGES_TOKEN }}
         run: dotnet restore
 
       # Every package, transitive ones included, is MIT or Apache-2.0 licensed or a named exception of this project
@@ -78,7 +74,6 @@ jobs:
         if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
         env:
           ASPNETCORE_ENVIRONMENT: Production
-          NuGetPackageSourceCredentials_novacore: Username=${{ github.actor }};Password=${{ secrets.NOVACORE_PACKAGES_TOKEN }}
         run: |
           api=src/Api/MyService.Api
           dotnet ef migrations bundle --project "$api" --startup-project "$api" --context TodosDbContext \
@@ -102,8 +97,6 @@ jobs:
       # `dotnet list package --vulnerable` exits 0 even when it finds advisories, so its JSON output is checked instead.
       # Any severity fails the build.
       - name: No vulnerable packages
-        env:
-          NuGetPackageSourceCredentials_novacore: Username=${{ github.actor }};Password=${{ secrets.NOVACORE_PACKAGES_TOKEN }}
         run: |
           dotnet list package --vulnerable --include-transitive --format json > vulnerable.json
           jq -e '[.projects[].frameworks[]? | (.topLevelPackages // [])[], (.transitivePackages // [])[]] | length == 0' vulnerable.json \
