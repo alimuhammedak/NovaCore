@@ -35,16 +35,16 @@ ile organize edilmiş iş modülleri.
 
 ## Yeni Proje (Tüketici Rehberi)
 
-NovaCore bir projeye iki parça hâlinde gelir: **paketler** (`BMD.NovaCore.*`, GitHub Packages) ve onlara bağlı bir
+NovaCore bir projeye iki parça hâlinde gelir: **paketler** (`BMD.NovaCore.*`, nuget.org, token'sız) ve onlara bağlı bir
 iskelet üreten **şablon** (`BMD.NovaCore.Templates`). Paketler NovaCore'un sorumluluğundadır ve sürümle güncellenir.
 Şablonun ürettiği kod ilk andan itibaren projenindir.
 
 ### Kurulum
 
 ```bash
-# 1) Bir kez: paketlerin feed'i. GitHub Packages'ın NuGet kaydı, paket public olsa da kurulum için read:packages
-#    yetkili bir classic token ister (DECISIONS D-050).
-#    Kaynağın adı novacore olmalı: üretilen nuget.config aynı adla tanımlar, kimlik bilgisi buradan gelir.
+# 1) Yalnız 0.2.0 şablonu için, bir kez: o şablon nuget.org'a çıkmadı, GitHub Packages'tadır ve ürettiği nuget.config
+#    BMD.NovaCore.*'ı oradan, read:packages yetkili bir classic token'la ister (DECISIONS D-050, D-108). Kaynağın adı
+#    novacore olmalı. Sonraki sürümlerin şablonu nuget.org'dadır; bu adım ve token gerekmez.
 dotnet nuget add source https://nuget.pkg.github.com/alimuhammedak/index.json -n novacore -u <github-kullanıcısı> -p <token>
 
 # 2) Şablon paketi
@@ -85,8 +85,8 @@ cd SiparisServisi && dotnet build && dotnet test         # veritabanı sunucusu 
 | `src/Api/<Ad>.Api` | `Program.cs` (kompozisyon kökü, veritabanı seçimi dahil), üretim kontrol listesini yorum olarak taşıyan `appsettings.json`, Development dışı health probe örneği; seçilen veritabanında her context'in migration'ları (`Todos/`, BuiltIn'de `Identity/`) ve `dotnet ef`'in onları kurduğu `DesignTimeDatabase` |
 | `src/Modules/Todos/<Ad>.Modules.Todos` | Örnek modül: dört slice (oluştur, oku, sayfalı listele, tamamla), izinler, validation, `Result` → ProblemDetails, `todos` şeması, outbox. Veritabanı seçmez. Kendi modülünüzü yanına ekleyin (bkz. [Yeni Modül Ekleme](#yeni-modül-ekleme)), örneği silin |
 | `tests/<Ad>.Api.Tests` | `WebApplicationFactory` + in-memory SQLite + bellek içi OpenID Connect issuer; izinler `CreateClientWithPermissions(...)` ile verilir |
-| `.github/workflows/ci.yml` | Restore (NuGet audit), lisans kapısı, build, test, context başına migration kontrolü, varsayılan dalda migration bundle'ları, açık paket kontrolü. Repo secret'ı `NOVACORE_PACKAGES_TOKEN` (read:packages) gerekir. Action'lar commit SHA'sına sabit, job izinleri en az düzeyde |
-| `.github/dependabot.yml` | Action SHA'larını haftalık günceller (7 gün bekleme). NuGet güncellemeleri yok: GitHub Packages için Dependabot'a özel registry ve secret gerekir |
+| `.github/workflows/ci.yml` | Restore (NuGet audit), lisans kapısı, build, test, context başına migration kontrolü, varsayılan dalda migration bundle'ları, açık paket kontrolü. Secret gerekmez: paketler nuget.org'dan gelir. Action'lar commit SHA'sına sabit, job izinleri en az düzeyde |
+| `.github/dependabot.yml` | Action SHA'larını haftalık günceller (7 gün bekleme). NuGet güncellemeleri yapılandırılmamıştır |
 | Kök | `nuget.config`, `Directory.Build.props` (uyarılar hata, analyzer'lar, NuGet audit), `Directory.Packages.props` (merkezi sürümler, `NovaCoreVersion`), `global.json`, `.editorconfig`, `dotnet-tools.json` (dotnet-ef, nuget-license), `eng/check-licenses.sh` (lisans kapısı ve projenin adlı istisnaları) |
 
 Log hattı tektir: `AddCoreObservability` log, metrik ve trace'i OpenTelemetry'den geçirir, `OTEL_EXPORTER_OTLP_ENDPOINT`
@@ -134,8 +134,7 @@ secret deposu, veritabanı hesabı, IdP barındırma) → proje; paket yalnızca
 - [ ] Reverse proxy arkasındaysa `ForwardedHeaders:KnownProxies`/`KnownIPNetworks`. TLS ve HTTPS yönlendirmesi edge'de.
 - [ ] Probe'lar: `HealthChecks:ProbePort` ve host'un o portu da dinlemesi (`ASPNETCORE_HTTP_PORTS=8080;8081`).
 - [ ] `OTEL_EXPORTER_OTLP_ENDPOINT`: log, metrik ve trace'in gideceği collector.
-- [ ] Secret'lar Development'ta user-secrets'ta, diğer ortamlarda ortam değişkeninde ya da bir vault'ta; CI'da
-      `NOVACORE_PACKAGES_TOKEN`.
+- [ ] Secret'lar Development'ta user-secrets'ta, diğer ortamlarda ortam değişkeninde ya da bir vault'ta.
 - [ ] Yalnızca BuiltIn, eksikse host açılmaz: OpenIddict imza ve şifreleme sertifikaları
       (`services.AddOpenIddict().AddServer(s => s.AddSigningCertificate(...).AddEncryptionCertificate(...))`), gerçek
       bir `IEmailSender` (onay ve parola sıfırlama linkleri), bir Data Protection anahtar deposu
@@ -537,7 +536,7 @@ kod güncellemeyle değişmez; yeni bir şablon özelliğini istiyorsanız yeni 
 
 Bu bölüm NovaCore'un kendisini (paketler, referans Api host'u, Catalog ve Payments modülleri) geliştirmek içindir.
 
-Gereksinim: **.NET 10 SDK**, tam olarak `global.json`'daki sürüm (10.0.404; `rollForward: disable`, lock dosyaları için),
+Gereksinim: **.NET 10 SDK**, tam olarak `global.json`'daki sürüm (10.0.405; `rollForward: disable`, lock dosyaları için),
 **SQL Server** (yerel instance, Windows auth — bkz. `appsettings.json`; Api host'u SQL Server seçer).
 
 ```bash
@@ -1316,10 +1315,15 @@ MTP moduna alır. Çözüm `--solution` ile verilir, xUnit'in kendi seçenekleri
      olmadan yapılan restore feed'e hiç gitmez (zafiyet denetimi de `auditSources` ile yalnız nuget.org'a sorar).
      Yerelde baseline'la pack için kullanıcı düzeyi NuGet config'inizde
      `novacore` adlı kaynağın `read:packages` token'lı kimlik bilgisi olmalı.
-   - Yayın `.github/workflows/release.yml` ile yapılır. `VersionPrefix` ile eşleşen bir `v*` tag'i (ör. `v0.2.0`; önizleme için `v0.3.0-preview.1`) GitHub Packages'a push eder.
+   - Yayın `.github/workflows/release.yml` ile yapılır. `VersionPrefix` ile eşleşen bir `v*` tag'i (ör. `v0.3.0`; önizleme için `v0.3.0-preview.1`) nuget.org'a push eder (DECISIONS D-108).
      `build` job'u yalnızca okuma izniyle derler, test eder, pack eder ve kütüphane başına bir CycloneDX SBOM'u üretir.
      `publish` job'u `release` environment'ında sahibinin onayını bekler; paketlerin build provenance'ını imzalar
-     (`actions/attest`) ve push eder (DECISIONS D-051 (6)).
+     (`actions/attest`) ve `.snupkg`'leriyle push eder (DECISIONS D-051 (6)). nuget.org anahtarı saklanmaz: Trusted
+     Publishing job'un OIDC token'ını bir saatlik anahtarla değiştirir (`NuGet/login`, repo değişkeni `NUGET_USER`).
+   - 0.2.0 ve öncesi yalnız GitHub Packages'a çıktı. `.github/workflows/republish.yml` (elle tetiklenir, `republish`
+     environment'ında onay bekler) bir sürümün `release.yml` koşusunun paketlerini yeniden derlemeden indirir, her
+     birinin o koşunun imzaladığı provenance'ı taşıdığını `gh attestation verify` ile doğrular ve şablon paketi
+     dışındakileri nuget.org'a push eder. Kaynak koşunun artifact'idir (90 gün; 0.2.0'ınki 2027-02-26'ya kadar).
 
 ---
 

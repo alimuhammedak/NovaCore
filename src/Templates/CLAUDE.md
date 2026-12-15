@@ -64,8 +64,8 @@ bash eng/template-smoke.sh [work-dir]
 ```
 
 It packs every package into a local feed (`--version-suffix smoke`), installs the template into a template hive of its
-own (`--debug:custom-hive`), creates a project for each `--auth`, `--db` and `--multitenancy` (eight), points its
-`novacore` source at the feed, restores into a package cache of its own, then builds (warnings are errors), tests, runs
+own (`--debug:custom-hive`), creates a project for each `--auth`, `--db` and `--multitenancy` (eight), maps
+`BMD.NovaCore.*` to the feed in its `nuget.config` (which sends every package to nuget.org), restores into a package cache of its own, then builds (warnings are errors), tests, runs
 the project's license gate and `has-pending-model-changes` for each context, and checks that no repository file,
 unreplaced token or `#if` got in, that only the chosen database is there, and that multi-tenancy is there only with
 `--multitenancy`. On Windows run it without a work directory (it takes a short
