@@ -1,0 +1,108 @@
+name: Republish to nuget.org
+
+# Pushes an earlier release's packages to nuget.org without building them again (docs/plan/DECISIONS.md D-108). It is
+# for the releases that went to GitHub Packages only, before nuget.org became the channel: consumers depend on those
+# exact versions (0.2.0), and a rebuild would publish different bytes under the same version. The packages are the files
+# that release's release.yml run built, signed and uploaded as its `packages` artifact (kept 90 days); each one must
+# carry that run's build provenance, or nothing is pushed.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The released version, as in its tag without the v
+        required: true
+        default: 0.2.0
+        type: string
+
+# Every job states what it needs; the workflow grants nothing by default.
+permissions: {}
+
+# Never cancelled halfway through a push.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+# Actions are pinned to a full commit SHA, with the release it was resolved from in the comment (D-051).
+#
+# The `republish` environment waits for the owner's approval and accepts main only; nuget.org's Trusted Publishing
+# policy for this file names it. release.yml's `release` environment accepts v* tags only, and this workflow can't run
+# from those tags: they predate it.
+jobs:
+  republish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: republish
+    # actions: read for the release run and its artifact, attestations: read to verify them, id-token: write for
+    # Trusted Publishing.
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+      id-token: write
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+    steps:
+      # Only global.json, for the SDK version: this job builds nothing.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: global.json
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # The input reaches the shell through env, never through ${{ }} interpolation into the script, and must be a SemVer
+      # version before it names a tag.
+      - name: Download the release's packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo "::error::'$VERSION' is not a version."
+            exit 1
+          fi
+          run_id="$(gh run list --repo "$REPOSITORY" --workflow release.yml --branch "v$VERSION" --event push \
+            --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+          if [[ -z "$run_id" ]]; then
+            echo "::error::No successful release.yml run for v$VERSION."
+            exit 1
+          fi
+          gh run download "$run_id" --repo "$REPOSITORY" --name packages --dir artifacts
+
+      # Every package must have been signed by release.yml on the v<version> tag of this repository.
+      - name: Verify build provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          for file in artifacts/*.nupkg artifacts/*.snupkg; do
+            gh attestation verify "$file" --repo "$REPOSITORY" \
+              --signer-workflow "$REPOSITORY/.github/workflows/release.yml" --source-ref "refs/tags/v$VERSION"
+          done
+
+      # The template package of these releases generates a nuget.config that sends BMD.NovaCore.* to GitHub Packages,
+      # which wants a token: on nuget.org it would hand that to every new project. The libraries alone go.
+      - name: Leave the template package out
+        run: rm -f artifacts/BMD.NovaCore.Templates.*.nupkg
+
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        id: nuget
+        with:
+          user: ${{ vars.NUGET_USER }}
+
+      # Each .snupkg goes with its .nupkg to nuget.org's symbol server.
+      - name: Push to nuget.org
+        env:
+          NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
+        run: >
+          dotnet nuget push "artifacts/*.nupkg"
+          --source https://api.nuget.org/v3/index.json
+          --api-key "$NUGET_API_KEY"
+          --skip-duplicate

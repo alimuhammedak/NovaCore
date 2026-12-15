@@ -43,8 +43,14 @@ for mt in false true; do
   dotnet new novacore -n "$name" --auth "$auth" --db "$db" --multitenancy "$mt" -o "$(native "$project")" \
     --debug:custom-hive "$hive"
 
-  # The generated nuget.config maps BMD.NovaCore.* to the GitHub feed; here the same source name points at the local one.
-  (cd "$project" && dotnet nuget update source novacore --source "$feed" --configfile nuget.config)
+  # The generated nuget.config sends every package to nuget.org; here BMD.NovaCore.* come from the local feed instead
+  # (the more specific pattern wins), so the packages just packed are the ones tested.
+  (
+    cd "$project"
+    dotnet nuget add source "$feed" --name smoke --configfile nuget.config
+    sed -i 's|</packageSourceMapping>|  <packageSource key="smoke"><package pattern="BMD.NovaCore.*" /></packageSource>\n  </packageSourceMapping>|' nuget.config
+    grep -q '<packageSource key="smoke">' nuget.config || { echo "::error::$name: nuget.config has no mapping for the local feed"; exit 1; }
+  )
 
   echo "== $name: build, test, package licenses"
   (cd "$project" && dotnet build -c Release && dotnet test -c Release --no-build && bash eng/check-licenses.sh)
