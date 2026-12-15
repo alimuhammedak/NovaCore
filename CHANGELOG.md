@@ -15,6 +15,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Template: the generated `nuget.config` has nuget.org as its only source, and the generated CI needs no
   `NOVACORE_PACKAGES_TOKEN` secret.
 
+### Security
+
+- The December .NET servicing release: Microsoft packages 10.0.15 → 10.0.16 (CVE-2026-128145, CVE-2026-133289, both
+  high, denial of service), the SDK 10.0.404 → 10.0.405, the template's too. `BMD.NovaCore.AspNetCore` references
+  `Microsoft.Bcl.Cryptography` 10.0.16 directly: JwtBearer's `Microsoft.IdentityModel.Tokens` still depends on 10.0.2.
+  Hosts should run on the 10.0.16 runtime.
+
 ## [0.2.0] - 2026-11-28
 
 ### Added
