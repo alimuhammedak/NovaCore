@@ -145,8 +145,8 @@ sonra, `services.PostConfigure<T>` bütün `Configure`'lardan sonra çalışır.
 |---|---|---|
 | `JwtBearerOptions` (`JwtBearerDefaults.AuthenticationScheme`) | `Authority`, audience, yalnızca asimetrik algoritmalar, `ClockSkew` 30 sn, `MapInboundClaims = false` | **`Configure` kullanın, `PostConfigure` değil:** JwtBearer discovery'yi kendi `PostConfigure`'ında `Authority`'den kurar, sonra değişen `Authority` etkisiz kalır |
 | `AuthorizationOptions` | `FallbackPolicy` = kimliği doğrulanmış kullanıcı | Açık uç için policy'yi gevşetmek yerine o uca `.AllowAnonymous()` |
-| `RateLimiterOptions` | İstemci başına (IPv4 adresi ya da IPv6 /64) global fixed-window (`RateLimiting:*`), `"strict"` policy | Kendi policy'lerinizi `AddPolicy` ile ekleyin |
-| `CorsOptions` | `CoreWebExtensions.CorsPolicyName` policy'si, `Cors:AllowedOrigins`'ten | Aynı adla `AddPolicy` policy'yi değiştirir |
+| `RateLimiterOptions` | İstemci başına (IPv4 adresi ya da IPv6 /64) global fixed-window (`RateLimiting:*`), `"strict"` policy; limiter süreyi bildiriyorsa 429'a `Retry-After` yazan `OnRejected` | Kendi policy'lerinizi `AddPolicy` ile ekleyin. Kendi `OnRejected`'ınız (`AddCoreWeb`'den önce ya da sonra) paketinkinin yerine geçer, zincirlenmez: `Retry-After`'ı da siz yazarsınız. `OnRejected`'ı olan bir `IRateLimiterPolicy` de kendi uçlarında aynı şekilde geçerlidir |
+| `CorsOptions` | `CoreWebExtensions.CorsPolicyName` policy'si, `Cors:AllowedOrigins`'ten; `Retry-After`'ı tarayıcı koduna açar | Aynı adla `AddPolicy` policy'yi değiştirir |
 | `ForwardedHeadersOptions` | `ForwardedHeaders:*` doluysa yalnızca `X-Forwarded-For` ve `X-Forwarded-Proto`, yalnızca listedekilerden | |
 | `ExceptionHandlerOptions`, `ProblemDetailsOptions` | Exception → durum kodu ve ProblemDetails (`traceId`, `instance`) | Bir exception'ı kendiniz eşlemek için `IExceptionHandler` kaydedin: paketin eşlemesi middleware'in yedek yolunda olduğu için sizinki her zaman önce çalışır |
 | `HybridCacheOptions` | Varsayılan süre `Cache:DefaultExpiration` | L2 için bir `IDistributedCache` (Redis) kaydetmek yeter |
@@ -526,7 +526,8 @@ değildir, davranış değişmez (DECISIONS D-102 (6)).
 | `invitation.invalid_email` | 400 | Davet eden: "Bu adres hesap adı olamaz" (Identity'nin `AllowedUserNameCharacters`'ı) |
 | `invitation.address_taken` | 409 | Davet eden: "Adres başka bir hesabın kullanıcı adı" |
 | (doğrulama) | 400 | `errors` alanlarını göster. İki biçim: istek doğrulaması (DataAnnotations) PascalCase anahtar üretir (ör. `NewPassword`, `Password`); ucun kendi reddi camelCase'dir: parola politikası, yanlış parola ve kilit `password` (kayıt, parola değiştirme, yeniden doğrulama, davet kabulü), kodla sıfırlamada (`/auth/password/reset`) parola politikası `newPassword`, 2FA kodu `code`. Anahtarı büyük/küçük harfe duyarsız eşle |
-| (hız sınırı) | 429 | "Biraz bekle" |
+| `account.too_many_emails` | 429 | "Bu adrese çok fazla e-posta istendi; biraz bekle". `Retry-After`: adresin penceresinden kalan saniye |
+| (hız sınırı) | 429 | "Biraz bekle". `Retry-After`: beklenecek saniye (.NET 10'da en çok bir pencere: kalan süre değil, pencerenin tamamı) |
 
 ### Tarayıcı uygulamaları: BFF
 
@@ -980,7 +981,7 @@ handler, tekrar teslime karşı iş anahtarıyla bir kayıt tutar ve onu değiş
 | **Auth** | JWT doğrulama (`Jwt:Authority`) + OpenIddict/Identity sağlayıcı eklentisi + permission-based | bkz. [Güvenlik & Yetkilendirme](#güvenlik--yetkilendirme) |
 | **Auditing** | EF Core `SaveChangesInterceptor` | `AuditableEntityInterceptor` — CreatedBy/ModifiedAt merkezî |
 | **Domain event'ler** | Transactional outbox + `BackgroundService` | `OutboxInterceptor` aynı transaction'da yazar, `OutboxDispatcher` en az bir kez dağıtır (bkz. [Modüller Arası İletişim](#modüller-arası-iletişim)) |
-| **Rate limiting** | Yerleşik `AddRateLimiter` | İstemci (IPv4 adresi ya da IPv6 /64) bazlı fixed-window + `"strict"` adlı policy; e-posta gönderen anonim uçlarda alıcı adresi başına ayrıca bir sınır (`Identity:EmailLimit`) |
+| **Rate limiting** | Yerleşik `AddRateLimiter` | İstemci (IPv4 adresi ya da IPv6 /64) bazlı fixed-window + `"strict"` adlı policy; e-posta gönderen anonim uçlarda alıcı adresi başına ayrıca bir sınır (`Identity:EmailLimit`); ikisinin 429'u da `Retry-After` taşır |
 | **Health** | Yerleşik Health Checks + `AddDbContextCheck` | `/health` (her modül DB'si, "ready" etiketi) + `/alive`, yalnızca Development |
 | **API docs** | `Microsoft.AspNetCore.OpenApi` + Scalar | Bearer security scheme transformer ile; Scalar UI `NovaCore.Scalar` eklentisinde (`MapCoreScalar`) |
 | **Modül kaydı** | Açık kayıt | `builder.AddModule<TModule>()` (assembly taraması yok) |
@@ -1050,8 +1051,8 @@ Keycloak kullanıcıları için bir `IPermissionResolver` kaydeder.
   Yanıt e-posta sunucusunu beklemediği için süresi de hesabın varlığını ele vermez (OWASP Forgot Password, ASVS 6.3.8).
   Bu uçlar (kayıt, onayı yeniden gönderme, sıfırlama bağlantısı ve kodu) alıcı adresi başına da sınırlıdır
   (`Identity:EmailLimit`, varsayılan saatte 5 istek, istemcinin IP'si ne olursa olsun): adres, hesap aranmadan önce
-  sayılır, böylece sınırı aşan her adres hesabı olsun olmasın aynı 429'u alır; IP değiştiren biri bir posta kutusunu
-  dolduramaz, sahibinin sıfırlama kodunu tekrar tekrar değiştiremez.
+  sayılır, böylece sınırı aşan her adres hesabı olsun olmasın aynı 429'u alır (`Retry-After` da yalnız o adresin kendi
+  istek penceresinden hesaplanır); IP değiştiren biri bir posta kutusunu dolduramaz, sahibinin sıfırlama kodunu tekrar tekrar değiştiremez.
   Kuyruk bellek içindedir: süreç dururken kuyrukta kalan e-posta kaybolur, kullanıcı linki yeniden ister; gönderim
   hatası loglanır, istek etkilenmez. Kuyruk doluysa (1000, posta sunucusu takıldığında) istek beklemez: e-posta düşer
   ve loglanır. `change-password`'da yanlış mevcut parola da lockout sayacını artırır; kilitli

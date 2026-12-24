@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Builder;
@@ -10,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using Microsoft.Net.Http.Headers;
 using NovaCore.Abstractions.Identity;
 using NovaCore.AspNetCore.Auth;
 using NovaCore.AspNetCore.Authorization;
@@ -36,6 +38,11 @@ public static class CoreWebExtensions
     /// permission authorization, rate limiting, CORS, and the reverse proxies whose forwarded headers to apply
     /// (<c>ForwardedHeaders:KnownProxies</c> and <c>KnownIPNetworks</c>; none by default).
     /// </summary>
+    /// <remarks>
+    /// A request over a rate limit gets a 429 with a <c>Retry-After</c> in whole seconds when the limiter reports a time.
+    /// A host that sets its own <c>RateLimiterOptions.OnRejected</c>, before or after this call, replaces that: its
+    /// callback runs alone and writes the header itself if it wants one.
+    /// </remarks>
     public static IHostApplicationBuilder AddCoreWeb(this IHostApplicationBuilder builder)
     {
         var services = builder.Services;
@@ -142,6 +149,10 @@ public static class CoreWebExtensions
 
         services.AddRateLimiter(options => options.RejectionStatusCode = StatusCodes.Status429TooManyRequests);
 
+        // After every Configure, and only when the host set none: its OnRejected wins wherever it was configured, and
+        // runs alone. A policy with an OnRejected of its own (IRateLimiterPolicy) wins for its endpoints (the middleware).
+        services.PostConfigure<RateLimiterOptions>(options => options.OnRejected ??= SetRetryAfter);
+
         services.AddOptions<RateLimiterOptions>().Configure<IOptions<RateLimitingOptions>>((options, limits) =>
         {
             var permitLimit = limits.Value.PermitLimit;
@@ -170,6 +181,21 @@ public static class CoreWebExtensions
                         QueueLimit = 0
                     }));
         });
+    }
+
+    // Retry-After in whole seconds, rounded up so a client that waits it out isn't early, and at least 1 (RFC 9110
+    // §10.2.3). .NET 10's fixed-window limiter reports its whole window, the longest the wait can be; .NET 11's reports
+    // what is left of it. A limiter that can't tell (ConcurrencyLimiter) reports nothing, and the 429 has no header. The
+    // body stays the status code pages' ProblemDetails.
+    private static ValueTask SetRetryAfter(OnRejectedContext context, CancellationToken cancellationToken)
+    {
+        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+        {
+            var seconds = Math.Max(1, (long)Math.Ceiling(retryAfter.TotalSeconds));
+            context.HttpContext.Response.Headers.RetryAfter = seconds.ToString(CultureInfo.InvariantCulture);
+        }
+
+        return ValueTask.CompletedTask;
     }
 
     // The rate limits' partition of a client address. An IPv6 client counts by its /64: one site gets a /64 or more
@@ -206,6 +232,9 @@ public static class CoreWebExtensions
         services.AddOptions<CorsOptions>().Configure<IOptions<CorsOriginsOptions>, IHostEnvironment>((options, cors, environment) =>
             options.AddPolicy(CorsPolicyName, policy =>
             {
+                // A script of another origin reads only the safelisted response headers and the ones named here (Fetch).
+                policy.WithExposedHeaders(HeaderNames.RetryAfter);
+
                 var origins = cors.Value.AllowedOrigins;
                 if (origins.Length > 0)
                     policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod().AllowCredentials();

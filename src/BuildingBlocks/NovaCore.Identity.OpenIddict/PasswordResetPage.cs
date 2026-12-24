@@ -74,8 +74,11 @@ internal static class PasswordResetPage
             return EmailForm(context, antiforgery, InvalidEmail);
 
         // Counted before the lookup, so every address is limited alike (EmailRecipientLimit).
-        if (!recipientLimit.TryAcquire(users.NormalizeEmail(email)))
+        if (!recipientLimit.TryAcquire(users.NormalizeEmail(email), out var retryAfter))
+        {
+            EmailRecipientLimit.SetRetryAfter(context.Response, retryAfter);
             return HtmlPage.Message("Check your email", TooManyEmails, StatusCodes.Status429TooManyRequests);
+        }
 
         // Only a confirmed account gets a link; the answer is the same either way.
         var user = await users.FindByEmailAsync(email);

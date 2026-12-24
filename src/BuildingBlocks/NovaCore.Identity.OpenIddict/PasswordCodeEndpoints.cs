@@ -46,6 +46,7 @@ internal static class PasswordCodeEndpoints
 
     private static async Task<Results<Accepted<MessageResponse>, ProblemHttpResult>> Forgot(
         PasswordForgotRequest request,
+        HttpContext context,
         UserManager<ApplicationUser> users,
         PasswordResetCodes codes,
         EmailQueue emails,
@@ -54,8 +55,8 @@ internal static class PasswordCodeEndpoints
     {
         // Counted before the lookup, so every address is limited alike; a refused request issues no code, so it can't
         // replace the one the owner got last (EmailRecipientLimit).
-        if (!recipientLimit.TryAcquire(users.NormalizeEmail(request.Email)))
-            return EmailRecipientLimit.TooManyEmails;
+        if (!recipientLimit.TryAcquire(users.NormalizeEmail(request.Email), out var retryAfter))
+            return EmailRecipientLimit.TooManyEmails(context, retryAfter);
 
         var user = await users.FindByEmailAsync(request.Email);
         if (user is not null && await users.IsEmailConfirmedAsync(user))

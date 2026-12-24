@@ -91,6 +91,7 @@ internal static class AccountEndpoints
 
     private static async Task<Results<Ok<MessageResponse>, ValidationProblem, ProblemHttpResult>> Register(
         RegisterRequest request,
+        HttpContext context,
         UserManager<ApplicationUser> users,
         RoleManager<ApplicationRole> roles,
         EmailQueue emails,
@@ -101,8 +102,8 @@ internal static class AccountEndpoints
         TimeProvider timeProvider)
     {
         // Counted before the lookup, so every address is limited alike (EmailRecipientLimit).
-        if (!recipientLimit.TryAcquire(users.NormalizeEmail(request.Email)))
-            return EmailRecipientLimit.TooManyEmails;
+        if (!recipientLimit.TryAcquire(users.NormalizeEmail(request.Email), out var retryAfter))
+            return EmailRecipientLimit.TooManyEmails(context, retryAfter);
 
         if (await users.FindByEmailAsync(request.Email) is { } existing)
             return await RegisterAgainAsync(request.Password, existing, users, emails, audit, dummyHash, jwt.Value);
@@ -188,13 +189,14 @@ internal static class AccountEndpoints
     // password confirms it, through the invitation or the link the repeated registration sent (S-2).
     private static async Task<Results<Ok<MessageResponse>, ProblemHttpResult>> ResendConfirmationEmail(
         ResendConfirmationEmailRequest request,
+        HttpContext context,
         UserManager<ApplicationUser> users,
         EmailQueue emails,
         EmailRecipientLimit recipientLimit,
         IOptions<JwtOptions> jwt)
     {
-        if (!recipientLimit.TryAcquire(users.NormalizeEmail(request.Email)))
-            return EmailRecipientLimit.TooManyEmails;
+        if (!recipientLimit.TryAcquire(users.NormalizeEmail(request.Email), out var retryAfter))
+            return EmailRecipientLimit.TooManyEmails(context, retryAfter);
 
         var user = await users.FindByEmailAsync(request.Email);
         if (user is not null && !await users.IsEmailConfirmedAsync(user) && await users.HasPasswordAsync(user))

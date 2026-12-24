@@ -73,11 +73,13 @@ over, plus the provider's own. Design sources: OWASP Authentication / Password S
   or the body. A full queue never makes the request wait (that would reveal the account again): the email is dropped
   and logged (D-055 (1)). Send new emails the same way, never by awaiting `IEmailSender` in a handler.
   **A limit per recipient** (S-6, R-157): the anonymous endpoints that email an address (register, resend, the reset
-  link form, `/password/forgot`) first call `EmailRecipientLimit.TryAcquire(users.NormalizeEmail(email))`, before the
-  account lookup and any side effect, and answer `EmailRecipientLimit.TooManyEmails` (429,
-  `account.too_many_emails`; the HTML form a 429 page) when it refuses: every address is counted alike, so the 429
-  reveals no account, and a refused request issues no code. `Identity:EmailLimit` (5 per 3600 s by default), in memory
-  per instance. A new anonymous endpoint that emails an address does the same. The address is validated before it is
+  link form, `/password/forgot`) first call `EmailRecipientLimit.TryAcquire(users.NormalizeEmail(email), out retryAfter)`,
+  before the account lookup and any side effect, and answer `EmailRecipientLimit.TooManyEmails(context, retryAfter)` (429,
+  `account.too_many_emails`; the HTML form a 429 page with `SetRetryAfter`) when it refuses: every address is counted
+  alike, so the 429 reveals no account, and a refused request issues no code. `Retry-After` is what is left of the
+  address's own window (`RecipientWindow`, on `TimeProvider`: .NET 10's fixed-window limiter reports the whole window,
+  D-111 (5)); never derive it from anything the account lookup returned. `Identity:EmailLimit` (5 per 3600 s by
+  default), in memory per instance. A new anonymous endpoint that emails an address does the same. The address is validated before it is
   counted (`EmailAddress`, at most `EmailRecipientLimit.MaxAddressLength`, 256; an HTML form checks it itself), and the
   limit refuses a longer key without a partition (V6e-2): every partition stays for its window.
 - **Password reset:** the link carries an Identity token that `ResetPasswordAsync` uses up (it renews the security

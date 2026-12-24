@@ -119,6 +119,10 @@ assembly that declares the request types, so each module calls it (root `CLAUDE.
 - **Rate limits count a client, not an address** (S-6, R-157): the global limiter and `"strict"` partition by
   `CoreWebExtensions.ClientPartition`: an IPv4 address, an IPv6 address's /64, an IPv4-mapped IPv6 address as its IPv4
   address. A new core policy that partitions by client uses it too, not `RemoteIpAddress.ToString()`.
+- **A 429 carries `Retry-After`** (whole seconds, rounded up, at least 1; D-111 (5)) when the limiter's lease reports a
+  time: .NET 10's fixed window reports its whole length, a `ConcurrencyLimiter` nothing. `AddCoreWeb` sets `OnRejected` in
+  a `PostConfigure` with `??=`, so a host's own one, configured before or after, runs alone. The CORS policy exposes the
+  header.
 - **Authorization is closed by default:** `AddCoreAuthorization` sets `FallbackPolicy = RequireAuthenticatedUser`, so an
   endpoint without authorization metadata, and a request that matches none, needs a signed-in caller (R-073). An
   endpoint a building block maps for anonymous callers (health, the OpenAPI document, Scalar, the identity provider's

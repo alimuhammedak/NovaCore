@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 using NovaCore.Identity.OpenIddict;
 using Xunit;
 
@@ -88,7 +89,14 @@ public sealed partial class RecipientEmailLimitTests(RecipientEmailLimitTests.Fi
         {
             var answers = new List<int>();
             for (var i = 0; i <= Limit; i++)
-                answers.Add((await PostFromAsync(Forgot, new { email }, $"2001:db8:{200 + i}::1")).Status);
+            {
+                var response = await PostFromAsync(Forgot, new { email }, $"2001:db8:{200 + i}::1");
+                answers.Add(response.Status);
+                if (i == Limit)
+                    AssertTooManyRequests(response);
+                else
+                    Assert.Empty(response.RetryAfter);
+            }
             return [.. answers];
         }
     }
@@ -111,7 +119,11 @@ public sealed partial class RecipientEmailLimitTests(RecipientEmailLimitTests.Fi
         AssertTooManyRequests(await PostFromAsync("/api/v1/auth/register",
             new { email = address, password = "another long passphrase", displayName = (string?)null }, "198.51.100.3"));
         using (var page = await RequestResetLinkAsync(browser, address))
+        {
             Assert.Equal(HttpStatusCode.TooManyRequests, page.StatusCode);
+            Assert.Equal("text/html", page.Content.Headers.ContentType?.MediaType);
+            AssertRetryAfter(Assert.Single(page.Headers.GetValues("Retry-After")));
+        }
 
         // Another address keeps its own budget.
         Assert.Equal(StatusCodes.Status200OK,
@@ -175,16 +187,68 @@ public sealed partial class RecipientEmailLimitTests(RecipientEmailLimitTests.Fi
     [Fact]
     public void The_limit_refuses_an_over_long_key_whatever_its_budget()
     {
-        using var limit = new EmailRecipientLimit(Options.Create(new IdentityServerOptions()));
+        using var limit = new EmailRecipientLimit(Options.Create(new IdentityServerOptions()), TimeProvider.System);
         var longest = new string('A', EmailRecipientLimit.MaxAddressLength);
 
-        Assert.False(limit.TryAcquire(longest + "A"));
-        Assert.True(limit.TryAcquire(longest));
+        Assert.False(limit.TryAcquire(longest + "A", out var retryAfter));
+        Assert.Equal(TimeSpan.FromHours(1), retryAfter);
+        Assert.True(limit.TryAcquire(longest, out _));
     }
 
-    private static void AssertTooManyRequests((int Status, string Body) response)
+    [Fact]
+    public void A_refusal_tells_what_is_left_of_the_addresss_own_window()
+    {
+        var clock = new FakeTimeProvider();
+        using var limit = new EmailRecipientLimit(
+            Options.Create(new IdentityServerOptions { EmailLimit = new() { PermitLimit = 2, WindowSeconds = 3600 } }), clock);
+
+        Assert.True(limit.TryAcquire("A@NOVACORE.TEST", out _));
+        clock.Advance(TimeSpan.FromMinutes(10));
+        Assert.True(limit.TryAcquire("A@NOVACORE.TEST", out _));
+        Assert.True(limit.TryAcquire("B@NOVACORE.TEST", out _));
+        Assert.True(limit.TryAcquire("B@NOVACORE.TEST", out _));
+
+        // Each address's window opened with its own first request, and a refusal doesn't extend it.
+        Assert.False(limit.TryAcquire("A@NOVACORE.TEST", out var first));
+        Assert.False(limit.TryAcquire("B@NOVACORE.TEST", out var second));
+        Assert.Equal(TimeSpan.FromMinutes(50), first);
+        Assert.Equal(TimeSpan.FromMinutes(60), second);
+
+        clock.Advance(first - TimeSpan.FromSeconds(1));
+        Assert.False(limit.TryAcquire("A@NOVACORE.TEST", out var last));
+        Assert.Equal(TimeSpan.FromSeconds(1), last);
+
+        // Waiting it out is enough, and the whole budget is back.
+        clock.Advance(last);
+        Assert.True(limit.TryAcquire("A@NOVACORE.TEST", out _));
+        Assert.True(limit.TryAcquire("A@NOVACORE.TEST", out _));
+        Assert.False(limit.TryAcquire("A@NOVACORE.TEST", out var next));
+        Assert.Equal(TimeSpan.FromHours(1), next);
+        Assert.False(limit.TryAcquire("B@NOVACORE.TEST", out _));
+    }
+
+    [Theory]
+    [InlineData(1, "1")]
+    [InlineData(1000, "1")]
+    [InlineData(1001, "2")]
+    [InlineData(3_600_000, "3600")]
+    public void Retry_after_is_whole_seconds_rounded_up_and_at_least_one(int milliseconds, string expected)
+    {
+        var context = new DefaultHttpContext();
+
+        EmailRecipientLimit.SetRetryAfter(context.Response, TimeSpan.FromMilliseconds(milliseconds));
+
+        Assert.Equal(expected, context.Response.Headers.RetryAfter.ToString());
+    }
+
+    // The window is the default hour, on the real clock.
+    private static void AssertRetryAfter(string value) =>
+        Assert.InRange(int.Parse(value, System.Globalization.CultureInfo.InvariantCulture), 3000, 3600);
+
+    private static void AssertTooManyRequests((int Status, string Body, string RetryAfter) response)
     {
         Assert.Equal(StatusCodes.Status429TooManyRequests, response.Status);
+        AssertRetryAfter(response.RetryAfter);
         using var body = JsonDocument.Parse(response.Body);
         Assert.Equal("account.too_many_emails", body.RootElement.GetProperty("code").GetString());
     }
@@ -196,7 +260,7 @@ public sealed partial class RecipientEmailLimitTests(RecipientEmailLimitTests.Fi
     }
 
     // HttpClient can't choose the client address, so the request goes to TestServer directly (StrictRateLimitTests).
-    private async Task<(int Status, string Body)> PostFromAsync(string path, object body, string clientIp)
+    private async Task<(int Status, string Body, string RetryAfter)> PostFromAsync(string path, object body, string clientIp)
     {
         var json = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(body));
         var context = await _host.Server.SendAsync(http =>
@@ -212,7 +276,8 @@ public sealed partial class RecipientEmailLimitTests(RecipientEmailLimitTests.Fi
         });
 
         using var reader = new StreamReader(context.Response.Body);
-        return (context.Response.StatusCode, await reader.ReadToEndAsync(TestContext.Current.CancellationToken));
+        return (context.Response.StatusCode, await reader.ReadToEndAsync(TestContext.Current.CancellationToken),
+            context.Response.Headers.RetryAfter.ToString());
     }
 
     private async Task CreateUnconfirmedAsync(string email)
