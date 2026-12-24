@@ -19,11 +19,11 @@ internal static class ModuleTestData
     public const string TestOwner = "test-owner";
 
     public static async Task<Guid> AddProductAsync(
-        this ApiFactory factory, int stock, bool active = true, string name = "Widget")
+        this ApiFactory factory, int stock, bool active = true, string name = "Widget", decimal price = 10m)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var catalog = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
-        var product = new Product(name, null, 10m, stock);
+        var product = new Product(name, null, price, stock);
         if (!active)
             product.Deactivate();
         catalog.Products.Add(product);

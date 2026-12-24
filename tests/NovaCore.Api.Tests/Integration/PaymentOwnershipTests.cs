@@ -41,6 +41,22 @@ public sealed class PaymentOwnershipTests(NovaCoreApiFactory factory) : IClassFi
             .SingleAsync(TestContext.Current.CancellationToken));
     }
 
+    // SQLite keeps any number, so before the check this was a 201 here and a 500 on SQL Server, whose column refuses it.
+    [Fact]
+    public async Task A_payment_whose_amount_the_column_cannot_hold_is_refused()
+    {
+        var productId = await factory.AddProductAsync(stock: 5, price: 9999999999999999.99m);
+        using var client = factory.CreateClientWithPermissions(PaymentsPermissions.Create);
+
+        var one = await client.PostAsJsonAsync("/api/v1/payments", new { productId, quantity = 1 }, TestContext.Current.CancellationToken);
+        var two = await client.PostAsJsonAsync("/api/v1/payments", new { productId, quantity = 2 }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Created, one.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, two.StatusCode);
+        var problem = await two.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        Assert.Contains("payment.amount_too_large", problem.GetRawText(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_caller_sees_only_their_own_payments()
     {

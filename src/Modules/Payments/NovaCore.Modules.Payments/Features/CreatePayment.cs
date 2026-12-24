@@ -77,6 +77,11 @@ public static class CreatePayment
             return Result.Failure<Response>(Error.Conflict("payment.insufficient_stock",
                 $"Only {product.Stock} unit(s) of '{product.Name}' are in stock."));
 
+        // A price and a quantity that are both valid can still multiply past the column, which SQL Server answers with an error.
+        if (product.Price * request.Quantity > PaymentConfiguration.MaxAmount)
+            return Result.Failure<Response>(Error.Validation("payment.amount_too_large",
+                "The price times the quantity is larger than a payment can be."));
+
         var payment = new Payment(ownerId, product.Id, product.Name, request.Quantity, product.Price);
         dbContext.Payments.Add(payment);
         await dbContext.SaveChangesAsync(cancellationToken);

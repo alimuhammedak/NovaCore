@@ -6,6 +6,9 @@ namespace NovaCore.Modules.Payments.Infrastructure;
 
 internal sealed class PaymentConfiguration : IEntityTypeConfiguration<Payment>
 {
+    /// <summary>The largest value the amount's <c>decimal(18,2)</c> column holds; <c>CreatePayment</c> refuses a larger one.</summary>
+    public const decimal MaxAmount = 9_999_999_999_999_999.99m;
+
     public void Configure(EntityTypeBuilder<Payment> builder)
     {
         builder.ToTable("payments");

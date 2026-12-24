@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Reference modules: a payment whose amount (price times quantity) the `decimal(18,2)` column can't hold is a 400
+  (`payment.amount_too_large`) instead of a 500 on SQL Server.
+
 ## [0.3.0] - 2026-12-24
 
 ### Added
