@@ -22,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Identity provider: `POST /api/v1/auth/session/logout` signs a browser out of the provider from a project's own screen
   (antiforgery token in `X-XSRF-TOKEN`, no CORS, 204 without a session too). It revokes no token: revoke the refresh token
   at `/connect/revoke`; `/api/v1/auth/logout-all` signs out everywhere.
+- Every 429 carries `Retry-After` in whole seconds: the rate limiter's when its lease reports a time (the core's fixed
+  windows report their whole length), and the email limit's per address (`account.too_many_emails`), which tells what is
+  left of that address's window. The CORS policy exposes the header. A host's own `RateLimiterOptions.OnRejected` replaces
+  the core's and writes the header itself.
 
 ## [0.2.1] - 2026-12-24
 
