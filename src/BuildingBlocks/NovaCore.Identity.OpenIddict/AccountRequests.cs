@@ -12,7 +12,7 @@ namespace NovaCore.Identity.OpenIddict;
 public sealed record RegisterRequest(
     [property: Required, EmailAddress, MaxLength(EmailRecipientLimit.MaxAddressLength)] string Email,
     [property: Required, Length(15, 128)] string Password,
-    [property: MaxLength(128)] string? DisplayName);
+    [property: MaxLength(ApplicationUser.MaxDisplayNameLength)] string? DisplayName);
 
 /// <summary>The body of <c>POST /api/v1/auth/resend-confirmation-email</c>.</summary>
 /// <param name="Email">The address the account registered with.</param>

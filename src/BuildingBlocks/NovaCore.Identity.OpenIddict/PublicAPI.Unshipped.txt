@@ -1,1 +1,2 @@
 #nullable enable
+NovaCore.Identity.OpenIddict.AccountInvitations.CreateAccountAsync(string! email, string? displayName, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<NovaCore.Abstractions.Results.Result<System.Guid>!>!

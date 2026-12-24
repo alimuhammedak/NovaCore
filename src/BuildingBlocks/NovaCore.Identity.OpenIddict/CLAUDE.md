@@ -182,6 +182,12 @@ over, plus the provider's own. Design sources: OWASP Authentication / Password S
   concurrent request created first is invited, its lost insert reported by the user store as a duplicate (V8-5).
   The audit event (`invitation_created`) names the invited account and the inviter, the signed-in caller
   (`ICurrentUser`, none outside a request), like a role change does (S-5).
+  `CreateAccountAsync` (D-111 (2)) opens the same passwordless, unconfirmed account without an invitation row or an email,
+  through the same private `FindOrCreateAsync` (one race handling), and returns an existing account's id unchanged. It adds
+  `invitation.invalid_display_name` (registration's limit, `ApplicationUser.MaxDisplayNameLength`) and the audit event
+  `account_created`, only for the call that added the account; `InviteAsync` writes `invitation_created` alone. To the
+  anonymous endpoints the account is an invited one: S-1 and S-2 above hold by "no password and unconfirmed", never by an
+  invitation row, so don't make those checks look for one (`AccountCreationTests`).
   The token travels in request bodies, never in a path (request logs). The add-on doesn't know tenants: the product adds
   the membership with the returned `sub` (D-076 (2)).
 

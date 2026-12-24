@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tenant" needs the new one), and `RenameAsync(tenant, name)` changes a tenant's name under the rules of `CreateAsync`
   (`tenant.deleting` once its deletion has started). New records `TenantMember` and `TenantMembershipDetails`. They check
   no permission: the calling endpoint does. No migration.
+- Identity provider: `AccountInvitations.CreateAccountAsync(email, displayName, ct)` opens a passwordless, unconfirmed account
+  without an invitation or an email and returns its id; an address that has an account gets that account's id, unchanged.
+  Errors are `InviteAsync`'s plus `invitation.invalid_display_name` (over 128 characters). A new account is audited as
+  `SECURITY account_created` (event 48). `InviteAsync` works as before and invites such an account later.
 
 ## [0.2.1] - 2026-12-24
 

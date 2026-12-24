@@ -471,6 +471,16 @@ Bağlantı 7 gün, bir kez geçer. Onaylı bir hesabın daveti şifre kurmaz (`i
 şifresiyle girer, davet hesabı ele geçiremez. Denetim kaydı (`SECURITY invitation_created`) davet edilen hesabın ve
 daveti yapanın (ucu çağıran oturum açmış kullanıcı, `ICurrentUser`) id'sini yazar.
 
+**Davetsiz hesap açma:** `AccountInvitations.CreateAccountAsync(email, displayName, ct)` yalnız hesabı açar: şifresiz, onaysız,
+`User` rolüyle; davet satırı ve e-posta yoktur, daveti ürün hazır olunca `InviteAsync` gönderir. Adresin hesabı varsa onun
+id'sini döner ve adı dahil hiçbir şeyini değiştirmez; eşzamanlı iki çağrı tek hesap açar. Hatalar davetinkiyle aynıdır,
+ayrıca 128 karakteri aşan ad `invitation.invalid_display_name` (400). Açılan hesap `SECURITY account_created` olarak denetim
+kaydına girer (hesabın ve açanın id'si). Yetkiyi çağıran uç denetler. Davetten önce hesaba kimse giremez: onay yeniden
+istenemez, şifre yenileme e-postası gitmez. Kayıt açıksa adrese yapılan bir kayıt, davetli hesaptaki gibi posta kutusuna
+şifre kurma bağlantısı yollar; adresin sahibi davetten önce girebilir, bu yüzden id'ye yalnız o kişinin hemen
+kullanabileceği yetkiyi verin. Dönen hesap, başkasının kendi şifresiyle kaydettiği onaysız bir hesap da olabilir; davetin
+kabulü o şifreyi değiştirir.
+
 **Kaydı kapatmak:** `Identity:SignIn:AllowRegistration` (varsayılan `true`) `false` iken `POST /api/v1/auth/register`
 eşlenmez: kimse kendi kendine kaydolamaz, hesaplar davetle (yukarıda) ya da admin API'siyle gelir. `confirm-email` ve
 `resend-confirmation-email` eşli kalır: kayıt kapatılmadan önce açılmış onaysız hesaplar adresini yine onaylar.

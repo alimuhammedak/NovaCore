@@ -76,8 +76,10 @@ Biten fazların adımları: [PROGRESS-ARSIV.md](PROGRESS-ARSIV.md#adımlar).
 
 ### Faz 11
 
-- [x] F11.1: `TenantDirectory.MembersAsync`, `MembershipsOfAsync`, `RenameAsync`; kapalı kurum yeniden adlandırılır, silinen adlandırılmaz.
+- [x] F11.1 (0c2bebe): `TenantDirectory.MembersAsync`, `MembershipsOfAsync`, `RenameAsync`; kapalı kurum yeniden adlandırılır, silinen adlandırılmaz.
   Testler yazıldı, koşulmadı (D-110 (5)): `SqliteTenancyTests`, `SqlServerTenancyTests`, `PostgreSqlTenancyTests`.
+- [x] F11.2: `AccountInvitations.CreateAccountAsync`; yeni hesap `account_created` (48) olarak denetlenir, `InviteAsync` aynı kalır.
+  Testler yazıldı, koşulmadı: `AccountCreationTests`; ayrıca `InvitationTests`, `RegistrationTests`.
 
 ## Açık sorular (Q)
 
