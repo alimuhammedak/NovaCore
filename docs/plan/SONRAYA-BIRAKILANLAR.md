@@ -143,3 +143,8 @@ Plan dışında fark edilen, ama kapsam dışı olduğu için dokunulmayan konul
 **nuget.org kanalından (D-108, 2026-12-16).**
 - (D-108) Şablonun `dependabot.yml`'i NuGet güncellemesi içermiyor; engeli (GitHub Packages token'ı) kalktı. *Koşul:* üretilen projelerde NuGet güncellemesi istenir; `nuget` ekosistemi, 7 günlük cooldown ile eklenir.
 - (D-109 (2)) `NovaCore.AspNetCore`'daki doğrudan `Microsoft.Bcl.Cryptography` referansı. *Koşul:* `Microsoft.IdentityModel.Tokens` 10.0.16 ya da sonrasına bağlanır; o zaman referans ve `Directory.Packages.props`'taki kaydı kalkar.
+
+**0.3.0 kapsamından (D-110, 2026-12-24).**
+- (D-110 (4)) Davet linkini yöneticiye döndüren API. MeshClick bunu `identity.invitations` tablosuna SQL ile yazarak çözüyor. *Koşul:* kullanıcı, linki gören yöneticinin hesabı ele geçirebilmesine karşı bir kural seçer (D-091 (5)).
+- (D-110 (4)) SMTP gönderici paketi. *Koşul:* üçüncü tüketici ya da iki ürünün göndericileri ayrışmadan kalır; MailKit için kullanıcı onayı gerekir.
+- (D-111 (1)) Bütün kurumların listesi ve üye sayıları `TenantDirectory`'de yok. *Koşul:* ikinci bir tüketici platform yönetim ekranı yazar.

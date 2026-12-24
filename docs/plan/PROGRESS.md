@@ -30,6 +30,8 @@
 | 9 | ✅ tamam | `faz/9-bakim` (`faz/8-bassiz-giris` + `main`) | 2026-11-13 | 2026-11-14 | 2026-11-27 (kullanıcı onayı, PR #36 merge commit'i `06316de`) |
 | 6e | ✅ tamam (F6e.3 D-102 (2); SQL Server/PostgreSQL katmanları Faz 10'dan sonra, tag'den önce) | `faz/6e-dinamik-denetim` (PR #37, `d2be1d1`) + `faz/6e-dast-ilk-kosu` | 2026-11-13 | 2026-11-27 | 2026-11-27 (kullanıcı onayı, PR #49 merge commit'i `83ad2ef`; CI yeşil) |
 | 10 | ✅ tamam; `v0.2.0` yayımlandı (2026-11-28, kullanıcı onayı, tag PR #57'nin merge commit'i `1db1187` üzerinde, release.yml yeşil, 9 paket GitHub Packages'ta) | `faz/10-surum-0.2.0` (`main`'den, `21a3c7e`) | 2026-11-28 | 2026-11-28 | 2026-11-28 (D-106 (3) ön onayı, PR #50 merge commit'i `9028e20`; CI yeşil) |
+| 0.2.1 bakımı | 🔄 commit'li, tam paket ve merge bekliyor (D-110 (1)) | `bakim/0.2.1` (`main`'den) | 2026-12-24 | | |
+| 11 | 🔄 devam ediyor | `faz/11-tuketici-parcalari` (`bakim/0.2.1`'den) | 2026-12-24 | | |
 
 Durum değerleri: `⏳ başlamadı` · `🔄 devam ediyor` · `⏸ duraklatıldı` (devir notuna bak) · `✅ tamam`
 
@@ -63,8 +65,8 @@ DA-1…DA-12 2026-11-27'de DECISIONS'a işlendi: D-099 (DA-1…6), D-100 (DA-7, 
 | İş | Neden | Ne gerekli |
 |---|---|---|
 | Dependabot #52…#56 | 0.2.0'dan sonra açıldı | Sonraki bakımda |
-| nuget.org kurulumu (D-108, 2026-12-16) | Hesap ve politikalar yalnız kullanıcının | nuget.org hesabı; iki Trusted Publishing politikası (owner `alimuhammedak`, repo `NovaCore`; `release.yml` + environment `release`, `republish.yml` + environment `republish`); GitHub'da `republish` environment'ı (gözden geçiren: sahip, yalnız `main`); repo değişkeni `NUGET_USER`; `BMD` önek başvurusu (D-048 (1)) |
-| 0.2.0'ı nuget.org'a taşımak (D-108 (4)) | Merge ve yayın kullanıcının | Bu değişiklik `main`'e girdikten sonra Actions → "Republish to nuget.org" → `0.2.0`; artifact 2027-02-26'da silinir. Ardından baseline'ın GitHub Packages'tan çıkarılması (SONRAYA-BIRAKILANLAR) |
+| `BMD` önek başvurusu (D-048 (1)) | nuget.org hesabı kullanıcının | Yapıldıysa bu satır kalkar; 0.2.0'ın nuget.org'a taşınması bitti (republish koşusu 2026-12-15, yeşil) |
+| 0.2.1 ve 0.3.0'ın tag'i ve yayını (D-110 (5)) | Yayın kullanıcının | Merge'den sonra `v0.2.1`, ardından `v0.3.0`; her yayından sonra baseline yükselir (ci.yml, release.yml) |
 
 ## Adımlar
 
