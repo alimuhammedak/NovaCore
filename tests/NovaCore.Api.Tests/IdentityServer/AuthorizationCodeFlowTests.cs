@@ -14,13 +14,14 @@ using Microsoft.IdentityModel.JsonWebTokens;
 using NovaCore.Identity.OpenIddict;
 using OpenIddict.Server;
 using Xunit;
+using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace NovaCore.Api.Tests.IdentityServer;
 
 /// <summary>
 /// Authorization Code + PKCE end to end (PLAN F3b.1): a browser signs in on the provider's page, the client redeems the
 /// code, and the core accepts the access token through <c>Jwt:Authority</c> and resolves the caller's permissions on the
-/// server. Refresh tokens rotate, and a reused one revokes its whole chain.
+/// server. Refresh tokens rotate, and a reused one revokes its whole chain and the authorization.
 /// </summary>
 [Collection(IdentityServerTestGroup.Name)]
 public sealed class AuthorizationCodeFlowTests(AuthorizationCodeFlowTests.Fixture fixture)
@@ -229,7 +230,7 @@ public sealed class AuthorizationCodeFlowTests(AuthorizationCodeFlowTests.Fixtur
     }
 
     [Fact]
-    public async Task Reusing_a_redeemed_refresh_token_revokes_the_whole_chain()
+    public async Task Reusing_a_redeemed_refresh_token_revokes_the_whole_chain_and_the_authorization()
     {
         await _host.CreateUserAsync("reuse@novacore.test", Password);
         using var flow = new OidcFlow(_host);
@@ -243,6 +244,26 @@ public sealed class AuthorizationCodeFlowTests(AuthorizationCodeFlowTests.Fixtur
         // The legitimate successor dies with it: the replay may have been the thief.
         var successor = await flow.RefreshAsync(rotated.RefreshToken);
         Assert.Equal("invalid_grant", await OidcFlow.ErrorFrom(successor));
+
+        // So does the authorization: a token stored while the chain was being revoked is refused too (GHSA-46m5-h4wg-43f6).
+        Assert.Equal([Statuses.Revoked], await _host.AuthorizationStatusesAsync("reuse@novacore.test"));
+    }
+
+    // The authorization endpoint must not hand out the revoked authorization again: its tokens would be dead on arrival.
+    [Fact]
+    public async Task A_new_sign_in_after_a_reuse_gets_a_new_authorization()
+    {
+        await _host.CreateUserAsync("reuse-again@novacore.test", Password);
+        using var flow = new OidcFlow(_host);
+        var tokens = await flow.SignInAsync("reuse-again@novacore.test", Password);
+        await OidcFlow.TokensFrom(await flow.RefreshAsync(tokens.RefreshToken));
+        Assert.Equal("invalid_grant", await OidcFlow.ErrorFrom(await flow.RefreshAsync(tokens.RefreshToken)));
+
+        using var newFlow = new OidcFlow(_host);
+        var newTokens = await newFlow.SignInAsync("reuse-again@novacore.test", Password);
+
+        Assert.Equal(HttpStatusCode.OK, (await newFlow.RefreshAsync(newTokens.RefreshToken)).StatusCode);
+        Assert.Equal([Statuses.Revoked, Statuses.Valid], await _host.AuthorizationStatusesAsync("reuse-again@novacore.test"));
     }
 
     [Fact]
@@ -405,7 +426,7 @@ public sealed class SignInAgeTests(FakeClockIdentityServerFixture fixture) : ICl
 /// <summary>
 /// Refresh token reuse under OpenIddict's default 30-second leeway, which production keeps (the class above sets it to
 /// zero): a redeemed refresh token used again within the leeway still works, so a retried request isn't punished; used
-/// again after it, it revokes the whole chain, the legitimate successor included (S-9, R-059).
+/// again after it, it revokes the whole chain, the legitimate successor included, and the authorization (S-9, R-059, R-165).
 /// </summary>
 [Collection(IdentityServerTestGroup.Name)]
 public sealed class RefreshTokenLeewayTests(RefreshTokenLeewayTests.Fixture fixture) : IClassFixture<RefreshTokenLeewayTests.Fixture>
@@ -432,7 +453,7 @@ public sealed class RefreshTokenLeewayTests(RefreshTokenLeewayTests.Fixture fixt
     }
 
     [Fact]
-    public async Task Reuse_after_the_leeway_revokes_the_whole_chain()
+    public async Task Reuse_after_the_leeway_revokes_the_whole_chain_and_the_authorization()
     {
         await fixture.Host.CreateUserAsync("leeway@novacore.test", Password);
         using var flow = new OidcFlow(fixture.Host);
@@ -441,6 +462,7 @@ public sealed class RefreshTokenLeewayTests(RefreshTokenLeewayTests.Fixture fixt
 
         // Within the leeway, the redeemed token still works (a retried request).
         var retried = await OidcFlow.TokensFrom(await flow.RefreshAsync(tokens.RefreshToken));
+        Assert.Equal([Statuses.Valid], await fixture.Host.AuthorizationStatusesAsync("leeway@novacore.test"));
 
         fixture.Clock.Advance(DefaultLeeway + TimeSpan.FromSeconds(1));
 
@@ -451,5 +473,6 @@ public sealed class RefreshTokenLeewayTests(RefreshTokenLeewayTests.Fixture fixt
         // Every token of the authorization dies with it, both successors included.
         Assert.Equal("invalid_grant", await OidcFlow.ErrorFrom(await flow.RefreshAsync(rotated.RefreshToken)));
         Assert.Equal("invalid_grant", await OidcFlow.ErrorFrom(await flow.RefreshAsync(retried.RefreshToken)));
+        Assert.Equal([Statuses.Revoked], await fixture.Host.AuthorizationStatusesAsync("leeway@novacore.test"));
     }
 }

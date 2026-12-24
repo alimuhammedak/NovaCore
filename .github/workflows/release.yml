@@ -26,10 +26,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # packages: read for the package validation baseline below, which GitHub Packages serves only with a token (D-050).
     permissions:
       contents: read
-      packages: read
     env:
       DOTNET_NOLOGO: true
       DOTNET_CLI_TELEMETRY_OPTOUT: true
@@ -72,11 +70,9 @@ jobs:
           echo "version=$tag" >> "$GITHUB_OUTPUT"
 
       # Locked mode: the release is built from exactly the package graph in the committed lock files (R-094).
-      # The baseline version adds each library package's previous release as a PackageDownload, fetched here from the
-      # novacore source of nuget.config: Pack below doesn't restore. The credential is given to this step only.
+      # The baseline version adds each library package's previous release as a PackageDownload, fetched here from
+      # nuget.org: Pack below doesn't restore.
       - name: Restore
-        env:
-          NuGetPackageSourceCredentials_novacore: Username=${{ github.actor }};Password=${{ secrets.GITHUB_TOKEN }}
         run: dotnet restore NovaCore.slnx --locked-mode "-p:PackageValidationBaselineVersion=$PACKAGE_BASELINE_VERSION"
 
       # The suffix is passed to build too, so the assemblies' informational version matches the package version.

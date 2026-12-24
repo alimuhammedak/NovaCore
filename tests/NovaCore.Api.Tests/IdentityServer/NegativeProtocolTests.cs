@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Configuration;
 using Xunit;
+using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace NovaCore.Api.Tests.IdentityServer;
 
@@ -107,7 +108,8 @@ public sealed class NegativeProtocolTests(NegativeProtocolTests.Fixture fixture)
         Assert.Equal(HttpStatusCode.OK, (await flow.RefreshAsync(tokens.RefreshToken)).StatusCode);
     }
 
-    // RFC 6749 §4.1.2: a code is used once; a second use is refused and revokes what the first one issued.
+    // RFC 6749 §4.1.2: a code is used once; a second use is refused and revokes what the first one issued,
+    // the authorization included (R-165).
     [Fact]
     public async Task An_authorization_code_is_redeemed_once()
     {
@@ -119,6 +121,7 @@ public sealed class NegativeProtocolTests(NegativeProtocolTests.Fixture fixture)
 
         Assert.Equal("invalid_grant", await OidcFlow.ErrorFrom(again));
         Assert.Equal("invalid_grant", await OidcFlow.ErrorFrom(await flow.RefreshAsync(tokens.RefreshToken)));
+        Assert.Equal([Statuses.Revoked], await _host.AuthorizationStatusesAsync("code-once@novacore.test"));
     }
 
     [Fact]

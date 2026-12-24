@@ -42,15 +42,10 @@ iskelet üreten **şablon** (`BMD.NovaCore.Templates`). Paketler NovaCore'un sor
 ### Kurulum
 
 ```bash
-# 1) Yalnız 0.2.0 şablonu için, bir kez: o şablon nuget.org'a çıkmadı, GitHub Packages'tadır ve ürettiği nuget.config
-#    BMD.NovaCore.*'ı oradan, read:packages yetkili bir classic token'la ister (DECISIONS D-050, D-108). Kaynağın adı
-#    novacore olmalı. Sonraki sürümlerin şablonu nuget.org'dadır; bu adım ve token gerekmez.
-dotnet nuget add source https://nuget.pkg.github.com/alimuhammedak/index.json -n novacore -u <github-kullanıcısı> -p <token>
+# 1) Şablon paketi (nuget.org, token'sız)
+dotnet new install BMD.NovaCore.Templates::0.2.1
 
-# 2) Şablon paketi
-dotnet new install BMD.NovaCore.Templates::0.2.0
-
-# 3) Proje
+# 2) Proje
 dotnet new novacore -n SiparisServisi                    # kimlik sağlayıcı host'un içinde (--auth BuiltIn), SQL Server (--db SqlServer)
 dotnet new novacore -n SiparisServisi --auth External    # harici sağlayıcı (Entra ID, Keycloak): yalnızca token doğrulanır
 dotnet new novacore -n SiparisServisi --db PostgreSql    # PostgreSQL
@@ -58,12 +53,11 @@ dotnet new novacore -n SiparisServisi --multitenancy     # birçok kuruma satıl
 cd SiparisServisi && dotnet build && dotnet test         # veritabanı sunucusu gerekmez: testler SQLite kullanır
 ```
 
-- Linux ve macOS'ta token'ı saklamak için `--store-password-in-clear-text` gerekir; Windows'ta şifreli saklanır.
+- 0.2.0 ve öncesinin şablonu yalnız GitHub Packages'tadır ve bir token ister (DECISIONS D-050, D-108); 0.2.1'den
+  itibaren şablon da nuget.org'dadır.
 - **Paket ID'leri `BMD.NovaCore.*`, içlerindeki assembly ve namespace'ler `NovaCore.*`'dır** (`BMD.NovaCore.AspNetCore` →
   `using NovaCore.AspNetCore;`). nuget.org'da başka sahiplerin `NovaCore.*` paketleri var; üretilen `nuget.config`
-  `BMD.NovaCore.*`'ı yalnızca bu feed'e eşler (package source mapping), başka bir kaynak bu adlarla paket veremez.
-- Feed kaynağı kullanıcı düzeyinde eklendiği için, kendi `nuget.config`'i olmayan başka bir merkezi paket yönetimli
-  projede NU1507 uyarısı görülebilir. NovaCore projeleri kaynaklarını `<clear/>` ile kendileri tanımlar.
+  her paketi yalnızca nuget.org'dan alır. Sonradan eklenen bir kaynak kendi `packageSourceMapping` kaydını ister.
 - `--auth BuiltIn`: `NovaCore.Identity.OpenIddict` host'ta çalışır, Development'ta `Jwt:Authority` host'un kendisidir
   (https profili). Scalar (`/scalar/v1`) Authorization Code + PKCE ile giriş yapar.
 - `--auth External`: kimlik sağlayıcı yoktur. `Jwt:Authority`'ye sağlayıcının issuer adresini yazın ve o sağlayıcının
@@ -597,7 +591,7 @@ Repo public'tir (DECISIONS D-042). Kararlar D-048, D-051 ve D-052'de; kaynaklar 
 |---|---|---|
 | Build, format, test, migration kontrolü, açık paket kontrolü | `ci.yml` → `build-and-test` | Restore `--locked-mode` ile; ardından lisans kapısı (`eng/check-licenses.sh`). Build'den sonra `dotnet format --verify-no-changes`. Testler coverage'la koşar: satır ve dal kapsamı `eng/coverage-baseline.txt`'in altına düşerse kırmızı (`eng/check-coverage.sh`, D-060); mimari testler ayrı adımda, coverage'sız |
 | API sözleşmesi | `ci.yml` → `api-contract` | Commit'li `docs/openapi/v1.json` main'dekiyle karşılaştırılır; kırıcı değişiklik `eng/openapi-breaking-accepted.txt`'te kabul edilmediyse kırmızı (oasdiff, `eng/check-openapi.sh`); belgeyi `OpenApiContractTests` güncel tutar |
-| Paket doğrulaması | `ci.yml` → `package-validation` | Kütüphane paketleri `release.yml`'deki gibi pack edilir ve son yayımlanan sürümle (baseline) karşılaştırılır: ikili kırıcı değişiklik pack'i kırar. Baseline paketleri GitHub Packages'tan iner, job `packages: read` ister; Dependabot ve fork PR'larında koşmaz (token feed'i okuyamaz) |
+| Paket doğrulaması | `ci.yml` → `package-validation` | Kütüphane paketleri `release.yml`'deki gibi pack edilir ve son yayımlanan sürümle (baseline) karşılaştırılır: ikili kırıcı değişiklik pack'i kırar. Baseline paketleri nuget.org'dan token'sız iner; Dependabot ve fork PR'larında da koşar |
 | Şablonun tüketici smoke testi | `ci.yml` → `template-smoke` | Üretilen projelerin workflow'ları da lint'lenir |
 | Secret taraması | `ci.yml` → `secret-scan` | Betterleaks 1.9.0, bütün geçmiş, `.betterleaks.toml` |
 | Workflow denetimi | `ci.yml` → `workflow-lint` | actionlint + zizmor, digest'e sabit imajlarla (`eng/lint-workflows.sh`) |
@@ -987,7 +981,9 @@ Tasarım OWASP cheat sheet'lerine, RFC 9700 (OAuth 2.0 Security BCP) ve Microsof
   server gibi doğrular), **15 dk**; `sub`, `name`, `email`, `role` claim'leri, **izinler token'a girmez**. Issuer =
   `Jwt:Authority`, `aud` = `Jwt:Audience`.
 - **Refresh:** 7 gün, her kullanımda döner (rolling). Kullanılmış bir refresh token OpenIddict'in 30 sn'lik payından
-  sonra yeniden gelirse **o authorization'ın bütün token'ları iptal edilir** (hırsızlık tespiti). Her refresh'te hesap
+  sonra yeniden gelirse **o authorization ve bütün token'ları iptal edilir** (hırsızlık tespiti); istemci
+  `invalid_grant` alır ve `/connect/authorize`'dan yeni bir akış başlatır. Aynı token'la üst üste binen iki yenilemeden
+  biri de `invalid_grant` alabilir, oturum sürer: istemci yenilemelerini sıraya koymalıdır. Her refresh'te hesap
   yeniden denetlenir: silinmiş, girişi engellenmiş ya da kilitli kullanıcı yeni token alamaz.
 - **Temizlik:** açılışta ve saatte bir, 14 günden eski ve artık kullanılamayan kayıtlar silinir (OpenIddict'in
   `PruneAsync`'i, OpenIddict.Quartz'ın varsayılanları; yeni paket yok): süresi dolmuş, iptal edilmiş ya da kullanılmış
@@ -1260,7 +1256,7 @@ MTP moduna alır. Çözüm `--solution` ile verilir, xUnit'in kendi seçenekleri
   404 döndürür.
   Rezervasyonun teslimi ise düşer ve güncel stokla yeniden denenir.
 - **Kimlik sağlayıcı:** eklenti, yalnızca çekirdek + eklentiden kurulan bir host'ta (`IdentityServer/`) uçtan uca test
-  edilir: Authorization Code + PKCE, refresh **rotation** ve **reuse** (zincir iptali), client credentials, sertleştirmeler,
+  edilir: Authorization Code + PKCE, refresh **rotation** ve **reuse** (zincir ve authorization iptali), client credentials, sertleştirmeler,
   2FA, oturum uçları, admin API'si. `IdentityServerWiringTests` aynı akışı Api host'unun kendisinde dener.
 - **Architecture:** modül sınırlarını zorlar (modüller birbirine yalnızca `*.Contracts` üzerinden bağlı), çekirdek paketlerin
   yalnızca Microsoft paketlerine bağlı olduğunu ve paketler arası bağımlılık yönünü doğrular (`NovaCore.Abstractions`
@@ -1284,14 +1280,14 @@ MTP moduna alır. Çözüm `--solution` ile verilir, xUnit'in kendi seçenekleri
    (BuildingBlocks kaynağı, plan belgeleri, `.claude/`, `release.yml`, PublicAPI dosyaları) şablona girmez. Kurulum ve
    kullanım: [Yeni Proje (Tüketici Rehberi)](#yeni-proje-tüketici-rehberi).
    ```bash
-   dotnet new install BMD.NovaCore.Templates::0.2.0
+   dotnet new install BMD.NovaCore.Templates::0.2.1
    dotnet new novacore -n YeniProje --auth BuiltIn   # ya da External: yalnızca Jwt:Authority, kimlik sağlayıcı yok
    ```
 2. **Lokal/özel NuGet paketi (BuildingBlocks için):** yalnızca stabil çekirdeği versiyonlu paketleyip
    bir bug fix'i tüm projelere yayın.
    ```bash
-   dotnet pack NovaCore.slnx -c Release -o ./artifacts                               # 0.2.0
-   dotnet pack NovaCore.slnx -c Release -o ./artifacts --version-suffix preview.1    # 0.2.0-preview.1
+   dotnet pack NovaCore.slnx -c Release -o ./artifacts                               # 0.2.1
+   dotnet pack NovaCore.slnx -c Release -o ./artifacts --version-suffix preview.1    # 0.2.1-preview.1
    # artifacts/ klasörünü lokal feed olarak ekleyin, sonra: dotnet add package BMD.NovaCore.AspNetCore (ve ihtiyaca göre diğerleri)
    ```
    - Sekiz kütüphane paketi ve şablon paketi üretilir: çekirdek `BMD.NovaCore.Abstractions`, `BMD.NovaCore.AspNetCore`,
@@ -1310,11 +1306,8 @@ MTP moduna alır. Çözüm `--solution` ile verilir, xUnit'in kendi seçenekleri
      `-p:PackageValidationBaselineVersion=<son sürüm>` ile pack eder; SDK her kütüphane paketinin o sürümünü indirir ve
      ikili kırıcı değişiklikte pack'i durdurur. Sürüm iki yerde, `PACKAGE_BASELINE_VERSION` env'inde durur: **her
      yayından sonra ikisi birlikte yayımlanan sürüme yükseltilir.** `Directory.Build.props`'a yazılmaz: baseline her
-     restore'da `PackageDownload` olur ve GitHub Packages anonim isteği reddettiği için (D-050) her restore token
-     isterdi (RESEARCH R-162). Kök `nuget.config` `BMD.NovaCore.*`'ı yalnız `novacore` feed'ine eşler; o property
-     olmadan yapılan restore feed'e hiç gitmez (zafiyet denetimi de `auditSources` ile yalnız nuget.org'a sorar).
-     Yerelde baseline'la pack için kullanıcı düzeyi NuGet config'inizde
-     `novacore` adlı kaynağın `read:packages` token'lı kimlik bilgisi olmalı.
+     restore'da `PackageDownload` olur ve pack etmeyen her restore da önceki sürümün paketlerini indirirdi (RESEARCH
+     R-162). Baseline paketleri nuget.org'dan iner; yerelde baseline'la pack de token istemez.
    - Yayın `.github/workflows/release.yml` ile yapılır. `VersionPrefix` ile eşleşen bir `v*` tag'i (ör. `v0.3.0`; önizleme için `v0.3.0-preview.1`) nuget.org'a push eder (DECISIONS D-108).
      `build` job'u yalnızca okuma izniyle derler, test eder, pack eder ve kütüphane başına bir CycloneDX SBOM'u üretir.
      `publish` job'u `release` environment'ında sahibinin onayını bekler; paketlerin build provenance'ını imzalar

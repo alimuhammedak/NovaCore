@@ -42,7 +42,10 @@ over, plus the provider's own. Design sources: OWASP Authentication / Password S
   100,000 iterations; not the host's 600,000, since a sign-in tries up to ten) under its own token name. Identity's
   plain-text slot is never read (D-053 (3)).
 - **Protocol:** Authorization Code with PKCE **S256 only** (`plain` removed, D-029 (1)); refresh tokens rotate, and a
-  redeemed one reused after OpenIddict's 30 s leeway revokes every token of its authorization; access tokens 15 minutes,
+  redeemed one reused after OpenIddict's 30 s leeway revokes every token of its authorization and, since OpenIddict
+  7.10, the authorization itself (R-165): a token stored while the chain is being revoked is refused too, and the client
+  must start a new authorization request, which creates a new authorization. Of two refreshes that overlap with one
+  token, the one that loses the race gets `invalid_grant` and revokes nothing within the leeway. Access tokens 15 minutes,
   refresh tokens 7 days from the sign-in, not from the last refresh (`DisableSlidingRefreshTokenExpiration`, F6b.4e). The token endpoint re-checks the account on every refresh (exists, can sign in, not locked out)
   and rewrites the roles. The API takes only `typ: at+jwt` (RFC 9068 §4): the add-on post-configures JwtBearer's
   `ValidTypes`, the core doesn't (other providers, e.g. Entra, say `JWT`; D-053 (8)). `/connect/authorize` and the
@@ -113,8 +116,8 @@ over, plus the provider's own. Design sources: OWASP Authentication / Password S
 - **The store is pruned:** `ExpiredTokenPruner` (a `BackgroundService`, a pass at startup, then hourly) calls
   OpenIddict's `PruneAsync` for tokens, then authorizations, with a 14-day minimum lifespan (OpenIddict.Quartz's defaults,
   R-088). Keep the lifespan longer than the refresh token lifetime, so a reused refresh token is still found and revokes
-  its chain. A failed step is logged (a failed token step doesn't skip the authorizations) and the next pass tries
-  again; it never stops the host.
+  its chain and its authorization. A failed step is logged (a failed token step doesn't skip the authorizations) and the
+  next pass tries again; it never stops the host.
 - **Sign-out asks first:** `/connect/endsession` shows a signed-in browser a question whose form posts the request's
   parameters back with an antiforgery token; only that POST signs out (logout CSRF, RP-Initiated Logout §2, R-086). A
   signed-out browser goes straight on to the post-logout redirect.

@@ -18,6 +18,7 @@ using NovaCore.AspNetCore.Identity;
 using NovaCore.AspNetCore.Web;
 using NovaCore.EntityFrameworkCore.Persistence;
 using NovaCore.Identity.OpenIddict;
+using OpenIddict.Abstractions;
 using Xunit;
 
 namespace NovaCore.Api.Tests.IdentityServer;
@@ -164,6 +165,22 @@ public sealed class IdentityServerTestHost : IAsyncDisposable
             await users.AddClaimAsync(user, new Claim(NovaClaims.Permission, permission));
 
         return user;
+    }
+
+    /// <summary>The statuses of the authorizations stored for the account <paramref name="email"/>, sorted.</summary>
+    public async Task<IReadOnlyList<string?>> AuthorizationStatusesAsync(string email)
+    {
+        await using var scope = Services.CreateAsyncScope();
+        var user = await scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>().FindByEmailAsync(email);
+        Assert.NotNull(user);
+
+        var authorizations = scope.ServiceProvider.GetRequiredService<IOpenIddictAuthorizationManager>();
+        var statuses = new List<string?>();
+        await foreach (var authorization in authorizations.FindBySubjectAsync(user.Id.ToString()))
+            statuses.Add(await authorizations.GetStatusAsync(authorization));
+
+        statuses.Sort(StringComparer.Ordinal);
+        return statuses;
     }
 
     public async ValueTask DisposeAsync()

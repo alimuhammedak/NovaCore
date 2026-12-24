@@ -83,7 +83,8 @@ internal static class ConnectEndpoints
             identity.SetClaim(Claims.AuthenticationTime, signedInAt.ToUnixTimeSeconds());
 
         // Implicit consent (first-party clients): reuse the user's permanent authorization for this client, or create
-        // one. Its id ties every token of the session together, for chain revocation on refresh token reuse. An aborted
+        // one. Its id ties every token of the session together, for chain revocation on refresh token reuse, which revokes
+        // the authorization too: only a valid one is looked up, so the next flow after that creates a new one. An aborted
         // request stops here like OpenIddict's own handlers, which run on the same token: the creation is one insert,
         // and an authorization created without its code is the one the next sign-in reuses.
         var authorization = await authorizations
