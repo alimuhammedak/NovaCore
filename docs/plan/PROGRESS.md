@@ -30,8 +30,8 @@
 | 9 | ✅ tamam | `faz/9-bakim` (`faz/8-bassiz-giris` + `main`) | 2026-11-13 | 2026-11-14 | 2026-11-27 (kullanıcı onayı, PR #36 merge commit'i `06316de`) |
 | 6e | ✅ tamam (F6e.3 D-102 (2); SQL Server/PostgreSQL katmanları Faz 10'dan sonra, tag'den önce) | `faz/6e-dinamik-denetim` (PR #37, `d2be1d1`) + `faz/6e-dast-ilk-kosu` | 2026-11-13 | 2026-11-27 | 2026-11-27 (kullanıcı onayı, PR #49 merge commit'i `83ad2ef`; CI yeşil) |
 | 10 | ✅ tamam; `v0.2.0` yayımlandı (2026-11-28, kullanıcı onayı, tag PR #57'nin merge commit'i `1db1187` üzerinde, release.yml yeşil, 9 paket GitHub Packages'ta) | `faz/10-surum-0.2.0` (`main`'den, `21a3c7e`) | 2026-11-28 | 2026-11-28 | 2026-11-28 (D-106 (3) ön onayı, PR #50 merge commit'i `9028e20`; CI yeşil) |
-| 0.2.1 bakımı | ✅ merge edildi, yayımlanmadı (D-110 (1)) | `bakim/0.2.1` (`main`'den) | 2026-12-24 | 2026-12-24 | 2026-12-24 (kullanıcı isteği, PR #81 merge commit'i `547df5f`; CI yeşil, 838/838) |
-| 11 | ✅ kod ve inceleme bitti; merge PR #82 ile, CI yeşil olunca (kullanıcının 2026-12-24 isteği, D-110 (5)); yayımlanmadı | `faz/11-tuketici-parcalari` (`bakim/0.2.1`'den) | 2026-12-24 | 2026-12-24 | PR #82 |
+| 0.2.1 bakımı | ✅ merge edildi; ayrıca yayımlanmadı, içeriği 0.3.0 ile çıktı (D-110 (1)) | `bakim/0.2.1` (`main`'den) | 2026-12-24 | 2026-12-24 | 2026-12-24 (kullanıcı isteği, PR #81 merge commit'i `547df5f`; CI yeşil, 838/838) |
+| 11 | ✅ merge ve yayın tamam: `v0.3.0` nuget.org'da | `faz/11-tuketici-parcalari` (`bakim/0.2.1`'den) | 2026-12-24 | 2026-12-24 | 2026-12-25 (kullanıcı isteği, PR #82 merge commit'i `760862f`; CI yeşil, 885/885) |
 
 Durum değerleri: `⏳ başlamadı` · `🔄 devam ediyor` · `⏸ duraklatıldı` (devir notuna bak) · `✅ tamam`
 
@@ -86,7 +86,7 @@ Yalnız cevabı beklenen sorular. Cevaplanan soru cevabıyla birlikte arşivin "
 
 - **0.2.1:** OpenIddict 7.10.1 ve nuget.org baseline'ı; PR #81 ile merge edildi, CI'da 838/838, SQL Server ve PostgreSQL dahil.
 - **0.3.0:** beş ekleyici parça; `main`'e PR #82. Bağımsız inceleme engel bulmadı: iki bulgusu (`MembershipsOfAsync` sıralaması, önceden kaydedilmiş hesap uyarısı) düzeltildi. CodeRabbit bu repo'yu otomatik incelemiyor.
-- **Tag'ler (kullanıcının):** `v0.2.1` PR #81'in merge commit'ine (`547df5f`), `v0.3.0` PR #82'ninkine atılır; release.yml tag'i o commit'in `VersionPrefix`'iyle karşılaştırır. Her yayından sonra baseline ci.yml ve release.yml'de birlikte yükselir.
-- **Tüketiciler 0.3.0 yayımlanınca:** CRM-Nominal `EpostaHesaplari.KisininAsync`'teki filtresiz sorgu yerine `MembershipsOfAsync`, posta metinleri için `AccountEmail`; MeshClick `AccountLinks` için `CreateAccountAsync`, konu karşılaştırması yerine `AccountEmail`.
+- **Yayın:** `v0.3.0` 2026-12-25'te PR #82'nin merge commit'ine atıldı, kullanıcı onayladı; sekiz paket ve şablon nuget.org'a gönderildi. `v0.2.1` atılmadı: OpenIddict güncellemesi 0.3.0'ın içinde. Baseline ci.yml ve release.yml'de 0.3.0.
+- **Tüketiciler:** CRM-Nominal ve MeshClick'in 0.3.0 geçişi kendi repolarında PR ile yapılır. MeshClick'te yalnız sürüm yükselir; `AccountEmail` ve `CreateAccountAsync` orada henüz kullanılmıyor.
 - **Hook:** kullanıcı bu koşu için `package-policy.json`'dan `protectedPaths`'i yerelde kaldırdı; commit'lenmedi, koşu bitince geri alınır.
 - Q-40 sürüyor.
