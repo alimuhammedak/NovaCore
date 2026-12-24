@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Reference modules: a payment whose amount (price times quantity) the `decimal(18,2)` column can't hold is a 400
   (`payment.amount_too_large`) instead of a 500 on SQL Server.
+- Reference modules: `GET /api/v1/products?search=` takes `%`, `_` and `[` as text, not as wildcards.
+- Reference modules: products with the same name and payments of the same moment keep one order, so a page no longer
+  repeats or skips one.
 
 ## [0.3.0] - 2026-12-24
 

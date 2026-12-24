@@ -1,7 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using NovaCore.Modules.Catalog.Authorization;
+using NovaCore.Modules.Catalog.Domain;
+using NovaCore.Modules.Catalog.Infrastructure;
 using Xunit;
 
 namespace NovaCore.Api.Tests.Integration;
@@ -32,6 +35,50 @@ public sealed class CatalogEndpointsTests(NovaCoreApiFactory factory) : IClassFi
         var page = await client.GetFromJsonAsync<ProductPage>($"/api/v1/products?search={name}");
         Assert.Equal([id], page!.Items.Select(item => item.Id));
         Assert.Equal(1, page.TotalCount);
+    }
+
+    // The names differ only where a wildcard would match: % and _ are LIKE's, [ is SQL Server's, \ is the escape itself.
+    [Theory]
+    [InlineData("50%", "500")]
+    [InlineData("a_b", "axb")]
+    [InlineData("[ab]", "a")]
+    [InlineData(@"a\b", "ab")]
+    public async Task A_search_takes_its_text_literally(string text, string lookalike)
+    {
+        using var client = CatalogClient();
+        var prefix = UniqueName();
+        var match = await factory.AddProductAsync(stock: 1, name: prefix + text);
+        await factory.AddProductAsync(stock: 1, name: prefix + lookalike);
+
+        var page = await client.GetFromJsonAsync<ProductPage>($"/api/v1/products?search={Uri.EscapeDataString(prefix + text)}");
+
+        Assert.Equal([match], page!.Items.Select(item => item.Id));
+    }
+
+    [Fact]
+    public async Task Products_with_the_same_name_keep_one_order_across_pages()
+    {
+        using var client = CatalogClient();
+        var name = UniqueName();
+        var products = Enumerable.Range(0, 3).Select(_ => new Product(name, null, 10m, 1)).OrderBy(product => product.Id).ToList();
+
+        // Saved against the order of their ids, one at a time: without a second key the rows come back as they were stored.
+        foreach (var product in Enumerable.Reverse(products))
+        {
+            await using var scope = factory.Services.CreateAsyncScope();
+            var catalog = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+            catalog.Products.Add(product);
+            await catalog.SaveChangesAsync();
+        }
+
+        var listed = new List<Guid>();
+        for (var number = 1; number <= products.Count; number++)
+        {
+            var page = await client.GetFromJsonAsync<ProductPage>($"/api/v1/products?search={name}&pageSize=1&page={number}");
+            listed.AddRange(page!.Items.Select(item => item.Id));
+        }
+
+        Assert.Equal(products.Select(product => product.Id), listed);
     }
 
     [Fact]
