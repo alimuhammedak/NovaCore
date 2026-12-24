@@ -20,8 +20,8 @@ over, plus the provider's own. Design sources: OWASP Authentication / Password S
 ## Invariants — do not regress these
 
 - **`AddIdentityCore`, never `AddIdentity`/`AddDefaultIdentity`.** The API's default scheme is JWT bearer. The provider's
-  sign-in session uses Identity's cookies added with the parameterless `AddAuthentication()` (R-061); only `/connect/*`
-  and `/account/*` read them.
+  sign-in session uses Identity's cookies added with the parameterless `AddAuthentication()` (R-061); only `/connect/*`,
+  `/account/*` and `/api/v1/auth/session/*` read them.
 - **Hardening (keep these values or stronger):** PBKDF2 `IterationCount = 600_000`; password length-first
   (`RequiredLength = 15`, no composition rules, NIST SP 800-63B-4) and no common password (`CommonPasswordValidator`, a
   singleton over the embedded `CommonPasswords.txt` from SecLists, MIT notice in its header; no outside call); lockout 5 attempts / 15 min, new accounts included; a wrong 2FA code
@@ -72,12 +72,19 @@ over, plus the provider's own. Design sources: OWASP Authentication / Password S
   (F6b.6a, R-105, ASVS 6.3.8). A queued email is lost if the process stops; a failed send is logged without the address
   or the body. A full queue never makes the request wait (that would reveal the account again): the email is dropped
   and logged (D-055 (1)). Send new emails the same way, never by awaiting `IEmailSender` in a handler.
+  **The email is typed** (D-111 (3)): the queue carries an `AccountEmail` (kind, address, subject, HTML, and the link or
+  the code on its own) and calls `IEmailSender.SendAsync(AccountEmail, CancellationToken)`, whose default body falls back
+  to the text-only member, so a sender written before it gets the same email. A new email gets its own
+  `AccountEmailKind` (appended; the values are public API) and sets `Link` or `Code`. `AccountEmail` stays a class whose
+  `ToString` prints the kind only: a record's would print the credentials.
   **A limit per recipient** (S-6, R-157): the anonymous endpoints that email an address (register, resend, the reset
-  link form, `/password/forgot`) first call `EmailRecipientLimit.TryAcquire(users.NormalizeEmail(email))`, before the
-  account lookup and any side effect, and answer `EmailRecipientLimit.TooManyEmails` (429,
-  `account.too_many_emails`; the HTML form a 429 page) when it refuses: every address is counted alike, so the 429
-  reveals no account, and a refused request issues no code. `Identity:EmailLimit` (5 per 3600 s by default), in memory
-  per instance. A new anonymous endpoint that emails an address does the same. The address is validated before it is
+  link form, `/password/forgot`) first call `EmailRecipientLimit.TryAcquire(users.NormalizeEmail(email), out retryAfter)`,
+  before the account lookup and any side effect, and answer `EmailRecipientLimit.TooManyEmails(context, retryAfter)` (429,
+  `account.too_many_emails`; the HTML form a 429 page with `SetRetryAfter`) when it refuses: every address is counted
+  alike, so the 429 reveals no account, and a refused request issues no code. `Retry-After` is what is left of the
+  address's own window (`RecipientWindow`, on `TimeProvider`: .NET 10's fixed-window limiter reports the whole window,
+  D-111 (5)); never derive it from anything the account lookup returned. `Identity:EmailLimit` (5 per 3600 s by
+  default), in memory per instance. A new anonymous endpoint that emails an address does the same. The address is validated before it is
   counted (`EmailAddress`, at most `EmailRecipientLimit.MaxAddressLength`, 256; an HTML form checks it itself), and the
   limit refuses a longer key without a partition (V6e-2): every partition stays for its window.
 - **Password reset:** the link carries an Identity token that `ResetPasswordAsync` uses up (it renews the security
@@ -121,6 +128,13 @@ over, plus the provider's own. Design sources: OWASP Authentication / Password S
 - **Sign-out asks first:** `/connect/endsession` shows a signed-in browser a question whose form posts the request's
   parameters back with an antiforgery token; only that POST signs out (logout CSRF, RP-Initiated Logout §2, R-086). A
   signed-out browser goes straight on to the post-logout redirect.
+- **JSON sign-out** (D-111 (4)): `POST /api/v1/auth/session/logout` shares `ConnectEndpoints.SignOutSessionAsync` with
+  `/connect/endsession` (the audit event only when somebody was signed in, then the application cookie) and also clears a
+  pending two-factor cookie. 204 without a session too; the antiforgery token is required either way, there is no
+  question. It revokes no token and doesn't renew the security stamp: the client revokes its refresh token at
+  `/connect/revoke`, "sign out everywhere" is `/api/v1/auth/logout-all`. Antiforgery tokens are bound to
+  `HttpContext.User`, which the bearer token sets and the session cookie doesn't: a token fetched before signing in stays
+  valid, one fetched without `Authorization` fails a request that sends it.
 - **Anonymous by declaration:** the core's fallback policy closes every endpoint without authorization metadata, so the
   protocol endpoints (`ConnectEndpoints`) and the sign-in pages (`/account` group) carry `.AllowAnonymous()`; the
   handlers read the sign-in session themselves. OpenIddict's own endpoints (discovery, JWKS, revocation) answer in the
@@ -182,6 +196,12 @@ over, plus the provider's own. Design sources: OWASP Authentication / Password S
   concurrent request created first is invited, its lost insert reported by the user store as a duplicate (V8-5).
   The audit event (`invitation_created`) names the invited account and the inviter, the signed-in caller
   (`ICurrentUser`, none outside a request), like a role change does (S-5).
+  `CreateAccountAsync` (D-111 (2)) opens the same passwordless, unconfirmed account without an invitation row or an email,
+  through the same private `FindOrCreateAsync` (one race handling), and returns an existing account's id unchanged. It adds
+  `invitation.invalid_display_name` (registration's limit, `ApplicationUser.MaxDisplayNameLength`) and the audit event
+  `account_created`, only for the call that added the account; `InviteAsync` writes `invitation_created` alone. To the
+  anonymous endpoints the account is an invited one: S-1 and S-2 above hold by "no password and unconfirmed", never by an
+  invitation row, so don't make those checks look for one (`AccountCreationTests`).
   The token travels in request bodies, never in a path (request logs). The add-on doesn't know tenants: the product adds
   the membership with the returned `sub` (D-076 (2)).
 

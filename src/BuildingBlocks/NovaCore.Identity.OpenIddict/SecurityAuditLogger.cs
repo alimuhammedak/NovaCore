@@ -45,6 +45,8 @@ internal sealed class SecurityAuditLogger(ILogger<SecurityAuditLogger> logger)
 
     public void PasswordResetCodeRejected(Guid userId) => logger.LogPasswordResetCodeRejected(userId);
 
+    public void AccountCreated(Guid userId, string? byUserId) => logger.LogAccountCreated(userId, byUserId);
+
     public void InvitationCreated(Guid userId, string? byUserId) => logger.LogInvitationCreated(userId, byUserId);
 
     public void InvitationAccepted(Guid userId) => logger.LogInvitationAccepted(userId);
@@ -114,6 +116,11 @@ internal static partial class SecurityAuditLog
     // Warning: a run of these is someone guessing an account's reset code.
     [LoggerMessage(EventId = 43, Level = LogLevel.Warning, Message = "SECURITY password_reset_code_rejected User={UserId}")]
     public static partial void LogPasswordResetCodeRejected(this ILogger logger, Guid userId);
+
+    // An account opened for someone without an invitation (AccountInvitations.CreateAccountAsync); an invited one's trail
+    // starts with invitation_created.
+    [LoggerMessage(EventId = 48, Level = LogLevel.Information, Message = "SECURITY account_created User={UserId} By={By}")]
+    public static partial void LogAccountCreated(this ILogger logger, Guid userId, string? by);
 
     [LoggerMessage(EventId = 44, Level = LogLevel.Information, Message = "SECURITY invitation_created User={UserId} By={By}")]
     public static partial void LogInvitationCreated(this ILogger logger, Guid userId, string? by);

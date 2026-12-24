@@ -43,7 +43,7 @@ iskelet üreten **şablon** (`BMD.NovaCore.Templates`). Paketler NovaCore'un sor
 
 ```bash
 # 1) Şablon paketi (nuget.org, token'sız)
-dotnet new install BMD.NovaCore.Templates::0.2.1
+dotnet new install BMD.NovaCore.Templates::0.3.0
 
 # 2) Proje
 dotnet new novacore -n SiparisServisi                    # kimlik sağlayıcı host'un içinde (--auth BuiltIn), SQL Server (--db SqlServer)
@@ -145,8 +145,8 @@ sonra, `services.PostConfigure<T>` bütün `Configure`'lardan sonra çalışır.
 |---|---|---|
 | `JwtBearerOptions` (`JwtBearerDefaults.AuthenticationScheme`) | `Authority`, audience, yalnızca asimetrik algoritmalar, `ClockSkew` 30 sn, `MapInboundClaims = false` | **`Configure` kullanın, `PostConfigure` değil:** JwtBearer discovery'yi kendi `PostConfigure`'ında `Authority`'den kurar, sonra değişen `Authority` etkisiz kalır |
 | `AuthorizationOptions` | `FallbackPolicy` = kimliği doğrulanmış kullanıcı | Açık uç için policy'yi gevşetmek yerine o uca `.AllowAnonymous()` |
-| `RateLimiterOptions` | İstemci başına (IPv4 adresi ya da IPv6 /64) global fixed-window (`RateLimiting:*`), `"strict"` policy | Kendi policy'lerinizi `AddPolicy` ile ekleyin |
-| `CorsOptions` | `CoreWebExtensions.CorsPolicyName` policy'si, `Cors:AllowedOrigins`'ten | Aynı adla `AddPolicy` policy'yi değiştirir |
+| `RateLimiterOptions` | İstemci başına (IPv4 adresi ya da IPv6 /64) global fixed-window (`RateLimiting:*`), `"strict"` policy; limiter süreyi bildiriyorsa 429'a `Retry-After` yazan `OnRejected` | Kendi policy'lerinizi `AddPolicy` ile ekleyin. Kendi `OnRejected`'ınız (`AddCoreWeb`'den önce ya da sonra) paketinkinin yerine geçer, zincirlenmez: `Retry-After`'ı da siz yazarsınız. `OnRejected`'ı olan bir `IRateLimiterPolicy` de kendi uçlarında aynı şekilde geçerlidir |
+| `CorsOptions` | `CoreWebExtensions.CorsPolicyName` policy'si, `Cors:AllowedOrigins`'ten; `Retry-After`'ı tarayıcı koduna açar | Aynı adla `AddPolicy` policy'yi değiştirir |
 | `ForwardedHeadersOptions` | `ForwardedHeaders:*` doluysa yalnızca `X-Forwarded-For` ve `X-Forwarded-Proto`, yalnızca listedekilerden | |
 | `ExceptionHandlerOptions`, `ProblemDetailsOptions` | Exception → durum kodu ve ProblemDetails (`traceId`, `instance`) | Bir exception'ı kendiniz eşlemek için `IExceptionHandler` kaydedin: paketin eşlemesi middleware'in yedek yolunda olduğu için sizinki her zaman önce çalışır |
 | `HybridCacheOptions` | Varsayılan süre `Cache:DefaultExpiration` | L2 için bir `IDistributedCache` (Redis) kaydetmek yeter |
@@ -236,7 +236,7 @@ context.Request.Headers["X-Tenant"])` (alan adı ya da sorgu dizesi de olur; Gui
 kurumu yoktur: kurum varlıkları okunmaz ve yazılamaz, `RequireTenant()` 403 döner (anonim istek 401); var olmayan kurum
 da aynı 403'ü alır. Karar izinlerle aynı önbellek girdisindedir (anahtar `sub` + security stamp + istenen kurum,
 `Cache:PermissionExpiration`). Kurum seçici için `TenantDirectory.TenantsOfAsync(sub)` çağıranın açık kurumlarını ve
-oradaki rollerini verir. Modül eklentiye bağlanmaz: `ITenantEntity` Abstractions'ta, `RequireTenant()` AspNetCore'da.
+oradaki rollerini verir (askıdaki ve kapalılar için `MembershipsOfAsync`, aşağıda). Modül eklentiye bağlanmaz: `ITenantEntity` Abstractions'ta, `RequireTenant()` AspNetCore'da.
 
 ```csharp
 var group = endpoints.MapGroup("/api/v1/tenants/{tenant:guid}/todos").RequireTenant();   // her uç ayrıca RequirePermission
@@ -250,6 +250,18 @@ izinleri isteğin çağırdığı her uçta geçerlidir; bu yüzden bir kurum ro
 platformunkileri (`identity:*`) asla; `identity:` önekli bir izin listelenirse uygulama açılmaz. Şablonun BuiltIn + `--multitenancy` bileşiminde `Identity:Seed:UserPermissions`
 aynı nedenle boştur: platform rolünün izni her kurumda geçerli olurdu. Bir üyelik değişikliği bu sunucuda sonraki istekte
 etkilidir, başka sunucunun belleğinde en geç `Cache:PermissionExpiration` sonra.
+
+**Üye listesi, kişinin kurumları ve kurum adı.** Üçü de yetki denetlemez ve kapsamın kurumuna bakmaz: verilen kurumla ya
+da kişiyle çalışır, kimin sorabileceğini çağıran uç denetler.
+
+- `MembersAsync(tenant)`: bir kurumun bütün üyeleri, `sub` ve rolleriyle, kurum hangi durumda olursa olsun. Üyesi olmayan
+  kurum boş liste, var olmayan kurum `tenant.not_found` döner. Ad ve e-posta yoktur: eklenti kimlik sağlayıcıyı tanımaz.
+- `MembershipsOfAsync(sub)`: kişinin bütün üyelikleri, kurumun adı ve durumuyla (`TenantStatus`). "Bu kişi başka kuruma
+  bağlı değil" gibi bir güvenlik kuralı bunu sorar: `TenantsOfAsync` yalnız açık kurumları verir, askıdaki ya da kapalı
+  bir kurum ise yeniden açılabilir.
+- `RenameAsync(tenant, name)`: ad kuralları `CreateAsync`'inkiyle aynıdır (boş olamaz, en çok 200 karakter; uymayan ad
+  `ArgumentException` atar). Açık, askıdaki ve kapalı kurumun adı değişir, durumu ve saklama süresi değişmez; silinen
+  kurumda `tenant.deleting`. Adı hiçbir önbellek tutmaz, yeni ad sonraki okumada görünür.
 
 **İzolasyon.** Kurumun bir varlığı `ITenantEntity` uygular (`public Guid TenantId { get; set; }`, kalıtımda kök tipte;
 yeni varlıkta boş bırakılır). Başka bir şey gerekmez, `AddModuleDbContext` her modül context'ine şunları ekler:
@@ -288,7 +300,7 @@ satırı o kapsamda kaydedilemez.
 handler'ları kurumsuz çalışır (kurum satırları görünmez). Span'ler `AddCoreObservability`'nin dinlediği
 `NovaCore.EntityFrameworkCore` kaynağındadır.
 
-**Yaşam döngüsü ve silme** (`TenantDirectory`; her değişiklik kurumun önbellekteki kararlarını düşürür):
+**Yaşam döngüsü ve silme** (`TenantDirectory`; her durum değişikliği kurumun önbellekteki kararlarını düşürür):
 
 | Durum | Ne olur | Geçiş |
 |---|---|---|
@@ -436,6 +448,16 @@ proje yalnız ekranı ve metinleri yazar (D-090, D-091).
    `POST /api/v1/auth/session/login/2fa` (`{ code, returnUrl }`) çağırır (authenticator ya da kurtarma kodu).
 4. Giriş ucu token vermez; sağlayıcının oturum çerezini açar. `/connect/authorize` kodu verir, istemci kodu
    `/connect/token`'da PKCE ile token'a çevirir.
+5. **Çıkış:** `POST /api/v1/auth/session/logout` (gövdesiz, antiforgery başlığıyla) → `204`. Bu tarayıcıdaki sağlayıcı
+   oturumunu ve yarım kalmış 2FA adımını siler; oturum yoksa da `204` döner. Sonraki `/connect/authorize` yeniden giriş
+   ister. Token iptal etmez: istemci refresh token'ını `POST /connect/revoke` ile iptal eder, access token süresi
+   dolunca biter. Her yerden çıkış ayrı uçtur (`POST /api/v1/auth/logout-all`, bearer token ister). Tarayıcıyı
+   yönlendirerek çıkış `/connect/endsession`'da kalır.
+
+**Antiforgery token'ı ve giriş:** token, isteğin bearer kimliğine bağlıdır, oturum çerezine değil. Girişten önce alınan
+token girişten sonra da, çıkışta da geçer; yeniden almak gerekmez. `/api/v1/auth/session/*` isteklerine `Authorization`
+başlığı eklemeyin: başlıksız alınan token başlıklı istekte `account.antiforgery_invalid` döner (her isteğe bearer ekleyen
+HTTP istemcisinde bu yolu hariç tutun).
 
 **Aynı kaynak kuralı:** ekran kimlik sağlayıcıyla aynı origin'den sunulur (host'un statik dosyaları ya da önündeki ters
 proxy). Uçlarda CORS kapalıdır (RFC 9700 §2.6) ve `returnUrl` yalnız bu host'un yolu olabilir. Geliştirmede SPA'nın dev
@@ -458,6 +480,18 @@ adresi gösterir, `POST /api/v1/auth/invitations/accept` (`{ token, password }`)
 Bağlantı 7 gün, bir kez geçer. Onaylı bir hesabın daveti şifre kurmaz (`invitation.account_exists`): kullanıcı kendi
 şifresiyle girer, davet hesabı ele geçiremez. Denetim kaydı (`SECURITY invitation_created`) davet edilen hesabın ve
 daveti yapanın (ucu çağıran oturum açmış kullanıcı, `ICurrentUser`) id'sini yazar.
+
+**Davetsiz hesap açma:** `AccountInvitations.CreateAccountAsync(email, displayName, ct)` yalnız hesabı açar: şifresiz, onaysız,
+`User` rolüyle; davet satırı ve e-posta yoktur, daveti ürün hazır olunca `InviteAsync` gönderir. Adresin hesabı varsa onun
+id'sini döner ve adı dahil hiçbir şeyini değiştirmez; eşzamanlı iki çağrı tek hesap açar. Hatalar davetinkiyle aynıdır,
+ayrıca 128 karakteri aşan ad `invitation.invalid_display_name` (400). Açılan hesap `SECURITY account_created` olarak denetim
+kaydına girer (hesabın ve açanın id'si). Yetkiyi çağıran uç denetler. Davetten önce hesaba kimse giremez: onay yeniden
+istenemez, şifre yenileme e-postası gitmez. Kayıt açıksa adrese yapılan bir kayıt, davetli hesaptaki gibi posta kutusuna
+şifre kurma bağlantısı yollar; adresin sahibi davetten önce girebilir, bu yüzden id'ye yalnız o kişinin hemen
+kullanabileceği yetkiyi verin. **Kayıt açıksa dönen hesap, başkasının kendi şifresiyle kaydettiği onaysız bir hesap da
+olabilir.** Davetin kabulü o şifreyi değiştirir; ama adresin sahibi önce kayıttan kalan onay bağlantısını açarsa o şifre
+geçerli olur ve sonraki davet `invitation.account_exists` alır. Bu yüzden kayıt açıkken üyeliği ve yetkiyi hesap daveti
+kabul ettikten sonra verin.
 
 **Kaydı kapatmak:** `Identity:SignIn:AllowRegistration` (varsayılan `true`) `false` iken `POST /api/v1/auth/register`
 eşlenmez: kimse kendi kendine kaydolamaz, hesaplar davetle (yukarıda) ya da admin API'siyle gelir. `confirm-email` ve
@@ -494,7 +528,8 @@ değildir, davranış değişmez (DECISIONS D-102 (6)).
 | `invitation.invalid_email` | 400 | Davet eden: "Bu adres hesap adı olamaz" (Identity'nin `AllowedUserNameCharacters`'ı) |
 | `invitation.address_taken` | 409 | Davet eden: "Adres başka bir hesabın kullanıcı adı" |
 | (doğrulama) | 400 | `errors` alanlarını göster. İki biçim: istek doğrulaması (DataAnnotations) PascalCase anahtar üretir (ör. `NewPassword`, `Password`); ucun kendi reddi camelCase'dir: parola politikası, yanlış parola ve kilit `password` (kayıt, parola değiştirme, yeniden doğrulama, davet kabulü), kodla sıfırlamada (`/auth/password/reset`) parola politikası `newPassword`, 2FA kodu `code`. Anahtarı büyük/küçük harfe duyarsız eşle |
-| (hız sınırı) | 429 | "Biraz bekle" |
+| `account.too_many_emails` | 429 | "Bu adrese çok fazla e-posta istendi; biraz bekle". `Retry-After`: adresin penceresinden kalan saniye |
+| (hız sınırı) | 429 | "Biraz bekle". `Retry-After`: beklenecek saniye (.NET 10'da en çok bir pencere: kalan süre değil, pencerenin tamamı) |
 
 ### Tarayıcı uygulamaları: BFF
 
@@ -565,6 +600,7 @@ Açılınca tarayıcı **Scalar API arayüzünü** (`/scalar/v1`) açar. Bağlan
 | `/connect/authorize` · `token` · `revoke` · `endsession` | OpenID Connect sağlayıcı: Authorization Code + PKCE, refresh, client credentials (bkz. [Güvenlik](#güvenlik--yetkilendirme)) |
 | `/account/login` · `forgot-password` | Sağlayıcının giriş sayfası (gerekirse 2FA adımı) ve parola sıfırlama |
 | `/api/v1/auth/register` · `confirm-email` · `resend-confirmation-email` · `me` · `change-password` · `logout-all` | Hesap API'si |
+| `/api/v1/auth/session/antiforgery` · `login` · `login/2fa` · `logout` | Kendi giriş ekranının JSON uçları (bkz. [Kendi giriş ekranı](#kendi-giriş-ekranı)) |
 | `/api/v1/auth/2fa/*` | TOTP iki-faktör (setup/enable/disable) |
 | `/api/v1/admin/*` | Kullanıcı/rol/izin yönetimi (permission korumalı) |
 | `/api/v1/products` | Catalog modülü (CRUD, permission korumalı) |
@@ -947,7 +983,7 @@ handler, tekrar teslime karşı iş anahtarıyla bir kayıt tutar ve onu değiş
 | **Auth** | JWT doğrulama (`Jwt:Authority`) + OpenIddict/Identity sağlayıcı eklentisi + permission-based | bkz. [Güvenlik & Yetkilendirme](#güvenlik--yetkilendirme) |
 | **Auditing** | EF Core `SaveChangesInterceptor` | `AuditableEntityInterceptor` — CreatedBy/ModifiedAt merkezî |
 | **Domain event'ler** | Transactional outbox + `BackgroundService` | `OutboxInterceptor` aynı transaction'da yazar, `OutboxDispatcher` en az bir kez dağıtır (bkz. [Modüller Arası İletişim](#modüller-arası-iletişim)) |
-| **Rate limiting** | Yerleşik `AddRateLimiter` | İstemci (IPv4 adresi ya da IPv6 /64) bazlı fixed-window + `"strict"` adlı policy; e-posta gönderen anonim uçlarda alıcı adresi başına ayrıca bir sınır (`Identity:EmailLimit`) |
+| **Rate limiting** | Yerleşik `AddRateLimiter` | İstemci (IPv4 adresi ya da IPv6 /64) bazlı fixed-window + `"strict"` adlı policy; e-posta gönderen anonim uçlarda alıcı adresi başına ayrıca bir sınır (`Identity:EmailLimit`); ikisinin 429'u da `Retry-After` taşır |
 | **Health** | Yerleşik Health Checks + `AddDbContextCheck` | `/health` (her modül DB'si, "ready" etiketi) + `/alive`, yalnızca Development |
 | **API docs** | `Microsoft.AspNetCore.OpenApi` + Scalar | Bearer security scheme transformer ile; Scalar UI `NovaCore.Scalar` eklentisinde (`MapCoreScalar`) |
 | **Modül kaydı** | Açık kayıt | `builder.AddModule<TModule>()` (assembly taraması yok) |
@@ -1017,12 +1053,19 @@ Keycloak kullanıcıları için bir `IPermissionResolver` kaydeder.
   Yanıt e-posta sunucusunu beklemediği için süresi de hesabın varlığını ele vermez (OWASP Forgot Password, ASVS 6.3.8).
   Bu uçlar (kayıt, onayı yeniden gönderme, sıfırlama bağlantısı ve kodu) alıcı adresi başına da sınırlıdır
   (`Identity:EmailLimit`, varsayılan saatte 5 istek, istemcinin IP'si ne olursa olsun): adres, hesap aranmadan önce
-  sayılır, böylece sınırı aşan her adres hesabı olsun olmasın aynı 429'u alır; IP değiştiren biri bir posta kutusunu
-  dolduramaz, sahibinin sıfırlama kodunu tekrar tekrar değiştiremez.
+  sayılır, böylece sınırı aşan her adres hesabı olsun olmasın aynı 429'u alır (`Retry-After` da yalnız o adresin kendi
+  istek penceresinden hesaplanır); IP değiştiren biri bir posta kutusunu dolduramaz, sahibinin sıfırlama kodunu tekrar tekrar değiştiremez.
   Kuyruk bellek içindedir: süreç dururken kuyrukta kalan e-posta kaybolur, kullanıcı linki yeniden ister; gönderim
   hatası loglanır, istek etkilenmez. Kuyruk doluysa (1000, posta sunucusu takıldığında) istek beklemez: e-posta düşer
   ve loglanır. `change-password`'da yanlış mevcut parola da lockout sayacını artırır; kilitli
   hesapta parola değişmez.
+- **Kendi metninle e-posta:** `IEmailSender`'ın `SendAsync(AccountEmail, CancellationToken)` üyesini uygula. `AccountEmail`
+  türü (`AccountEmailKind`: `EmailConfirmation`, `PasswordSetup`, `PasswordResetLink`, `PasswordResetCode`, `Invitation`),
+  alıcıyı, hazır İngilizce konu ve HTML'i, ayrıca linki (`Link`, düz URL: HTML'e yazarken encode et) ya da kodu (`Code`)
+  ayrı verir; konu karşılaştırmak ya da HTML'den link ayıklamak gerekmez. Yalnız eski
+  `SendAsync(toEmail, subject, htmlBody, ...)` üyesini uygulayan gönderici aynı e-postayı almaya devam eder. Başka bir
+  göndericiyi saran gönderici iki üyeyi de uygular. `ToString()` yalnız türü yazar; link, kod ve gövde kimlik bilgisidir,
+  loglama.
 - **E-posta onayı** zorunlu (dev'de link loglanır; link `Jwt:Authority`'den üretilir, Host başlığından değil),
   **TOTP 2FA** (authenticator app). Her authenticator kodu bir kez geçer (ASVS 6.5.1): 2FA'yı açan kod girişte
   kullanılamaz, aynı kodla yarışan iki istekten biri girer. 2FA adımı `/2fa/enable`'ın verdiği 10 kurtarma kodundan
@@ -1091,6 +1134,7 @@ geçerdi. 2FA'sı açık son admin rolünü kaybedemez (409).
 | `GET /api/v1/auth/confirm-email` | E-posta onayı |
 | `POST /api/v1/auth/resend-confirmation-email` | Onay linkini yeniden gönder (yalnızca onaysız hesaba, generic yanıt) |
 | `GET·POST /account/forgot-password` · `reset-password` | Parola sıfırlama sayfaları (generic yanıt, link e-postayla) |
+| `POST /api/v1/auth/session/logout` | Bu tarayıcının sağlayıcı oturumunu kapat (antiforgery başlığı ister, `204`; token iptal etmez) |
 | `POST /api/v1/auth/logout-all` | Tüm oturumları kapat |
 | `GET /api/v1/auth/me` | Mevcut principal (id, email, roller, izinler) |
 | `POST /api/v1/auth/change-password` | Parola değiştir (tüm oturumları iptal eder) |
@@ -1280,14 +1324,14 @@ MTP moduna alır. Çözüm `--solution` ile verilir, xUnit'in kendi seçenekleri
    (BuildingBlocks kaynağı, plan belgeleri, `.claude/`, `release.yml`, PublicAPI dosyaları) şablona girmez. Kurulum ve
    kullanım: [Yeni Proje (Tüketici Rehberi)](#yeni-proje-tüketici-rehberi).
    ```bash
-   dotnet new install BMD.NovaCore.Templates::0.2.1
+   dotnet new install BMD.NovaCore.Templates::0.3.0
    dotnet new novacore -n YeniProje --auth BuiltIn   # ya da External: yalnızca Jwt:Authority, kimlik sağlayıcı yok
    ```
 2. **Lokal/özel NuGet paketi (BuildingBlocks için):** yalnızca stabil çekirdeği versiyonlu paketleyip
    bir bug fix'i tüm projelere yayın.
    ```bash
-   dotnet pack NovaCore.slnx -c Release -o ./artifacts                               # 0.2.1
-   dotnet pack NovaCore.slnx -c Release -o ./artifacts --version-suffix preview.1    # 0.2.1-preview.1
+   dotnet pack NovaCore.slnx -c Release -o ./artifacts                               # 0.3.0
+   dotnet pack NovaCore.slnx -c Release -o ./artifacts --version-suffix preview.1    # 0.3.0-preview.1
    # artifacts/ klasörünü lokal feed olarak ekleyin, sonra: dotnet add package BMD.NovaCore.AspNetCore (ve ihtiyaca göre diğerleri)
    ```
    - Sekiz kütüphane paketi ve şablon paketi üretilir: çekirdek `BMD.NovaCore.Abstractions`, `BMD.NovaCore.AspNetCore`,

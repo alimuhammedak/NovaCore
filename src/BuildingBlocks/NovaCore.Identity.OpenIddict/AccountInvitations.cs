@@ -16,7 +16,8 @@ namespace NovaCore.Identity.OpenIddict;
 /// Invites a person to an account: the provider emails a link that sets the password and confirms the address. The
 /// invitation is the account's only; a product that invites someone into a tenant adds the membership itself with the
 /// returned subject (e.g. <c>TenantDirectory.AddMemberAsync(tenant, subject, roles)</c>), so the identity and
-/// multi-tenancy add-ons don't know each other. Guard the endpoint that calls it with the product's own permission.
+/// multi-tenancy add-ons don't know each other. <see cref="CreateAccountAsync"/> opens the account alone, for a product that
+/// prepares it before it invites. Guard the endpoint that calls either with the product's own permission.
 /// </summary>
 /// <remarks>
 /// A new address gets an account without a password that can't sign in until the invitation is accepted. An existing
@@ -34,6 +35,9 @@ public sealed class AccountInvitations
 
     private static readonly Error AddressTaken =
         Error.Conflict("invitation.address_taken", "Another account holds the address as its user name.");
+
+    private static readonly Error InvalidDisplayName = Error.Validation(
+        "invitation.invalid_display_name", $"The display name is longer than {ApplicationUser.MaxDisplayNameLength} characters.");
 
     private readonly UserManager<ApplicationUser> _users;
     private readonly RoleManager<ApplicationRole> _roles;
@@ -83,13 +87,11 @@ public sealed class AccountInvitations
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(email);
 
-        var account = await _users.FindByEmailAsync(email) is { } existing
-            ? Result.Success(existing)
-            : await CreateAccountAsync(email);
+        var account = await FindOrCreateAsync(email, displayName: null);
         if (account.IsFailure)
             return Result.Failure<Guid>(account.Error);
 
-        var user = account.Value;
+        var user = account.Value.User;
 
         var token = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
         var now = _timeProvider.GetUtcNow();
@@ -105,11 +107,67 @@ public sealed class AccountInvitations
         var link = QueryHelpers.AddQueryString(
             new Uri(new Uri(_jwt.Authority.TrimEnd('/') + "/"), _signIn.InvitationPath.TrimStart('/')).AbsoluteUri, "token", token);
         // Queued, not sent here, like every email of the provider (EmailQueue).
-        _emails.Enqueue(user.Email!, "You're invited",
-            $"You have been invited to an account. <a href=\"{HtmlEncoder.Default.Encode(link)}\">Accept the invitation</a>. "
-            + $"The link works once, for {Lifetime.TotalDays:0} days. If you didn't expect it, ignore this email.");
+        _emails.Enqueue(new AccountEmail
+        {
+            Kind = AccountEmailKind.Invitation,
+            ToEmail = user.Email!,
+            Subject = "You're invited",
+            HtmlBody = $"You have been invited to an account. <a href=\"{HtmlEncoder.Default.Encode(link)}\">Accept the invitation</a>. "
+                + $"The link works once, for {Lifetime.TotalDays:0} days. If you didn't expect it, ignore this email.",
+            Link = link
+        });
         // The audit names who invited, the signed-in caller of the endpoint that called this (none outside a request).
         _audit.InvitationCreated(user.Id, _currentUser.UserId);
+        return Result.Success(user.Id);
+    }
+
+    /// <summary>
+    /// Creates the account of <paramref name="email"/> without inviting anyone: no invitation, no email. The account has no
+    /// password and an unconfirmed address, like an invited one. An address that has an account gets that account's id and
+    /// nothing about it changes, its display name included. The security audit log records a created account
+    /// (<c>account_created</c>) with the signed-in caller's id (none outside a request), and nothing for an existing one.
+    /// </summary>
+    /// <remarks>
+    /// Nobody signs in to the account until the address's mailbox has set its password. <see cref="InviteAsync"/> sends the
+    /// link for that whenever the product is ready. Until then resending the confirmation and resetting the password send
+    /// nothing, but registering the address (while <c>Identity:SignIn:AllowRegistration</c> is on) emails the mailbox a link
+    /// that sets the password and confirms the address, as for an invited account: its owner may get in before the
+    /// invitation, so give the id only what that person may already use.
+    /// <para>
+    /// While registration is on, an existing account can also be an unconfirmed one that somebody else registered with a
+    /// password of theirs. Accepting an invitation replaces that password, but the confirmation link the registration sent
+    /// activates it if the mailbox's owner opens that first; a later invitation then ends in
+    /// <c>invitation.account_exists</c>. So with registration on, give the account access only once the invitation is
+    /// accepted.
+    /// </para>
+    /// </remarks>
+    /// <param name="email">The person's email address, at most 256 characters.</param>
+    /// <param name="displayName">A name to show instead of the address, at most 128 characters like registration's; null for none.</param>
+    /// <param name="cancellationToken">Cancels the call before anything is saved.</param>
+    /// <returns>
+    /// The account's id, the <c>sub</c> of its tokens; or <c>invitation.invalid_display_name</c> (validation) when the name is
+    /// too long; or, as for <see cref="InviteAsync"/>, <c>invitation.invalid_email</c> (validation) or
+    /// <c>invitation.address_taken</c> (conflict). Two calls racing to create one account both return the one created.
+    /// </returns>
+    public async Task<Result<Guid>> CreateAccountAsync(string email, string? displayName, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(email);
+
+        if (displayName?.Length > ApplicationUser.MaxDisplayNameLength)
+            return Result.Failure<Guid>(InvalidDisplayName);
+        // The user name's column holds no more, so a longer address would fail the insert on a real database.
+        if (email.Length > EmailRecipientLimit.MaxAddressLength)
+            return Result.Failure<Guid>(InvalidEmail);
+
+        // Identity's managers take no token.
+        cancellationToken.ThrowIfCancellationRequested();
+        var account = await FindOrCreateAsync(email, displayName);
+        if (account.IsFailure)
+            return Result.Failure<Guid>(account.Error);
+
+        var (user, created) = account.Value;
+        if (created)
+            _audit.AccountCreated(user.Id, _currentUser.UserId);
         return Result.Success(user.Id);
     }
 
@@ -200,26 +258,37 @@ public sealed class AccountInvitations
         return (InvitationState.Accepted, []);
     }
 
-    private async Task<Result<ApplicationUser>> CreateAccountAsync(string email)
+    // The address's account: the existing one unchanged, or a new one without a password. Created is true only for the
+    // call that added it.
+    private async Task<Result<(ApplicationUser User, bool Created)>> FindOrCreateAsync(string email, string? displayName)
     {
-        var user = new ApplicationUser { UserName = email, Email = email, CreatedAtUtc = _timeProvider.GetUtcNow() };
+        if (await _users.FindByEmailAsync(email) is { } existing)
+            return Result.Success((existing, false));
+
+        var user = new ApplicationUser
+        {
+            UserName = email,
+            Email = email,
+            DisplayName = displayName,
+            CreatedAtUtc = _timeProvider.GetUtcNow()
+        };
         var created = await _users.CreateAsync(user);
         if (!created.Succeeded)
         {
             if (!created.Errors.Any(error => error.Code is nameof(IdentityErrorDescriber.DuplicateEmail) or nameof(IdentityErrorDescriber.DuplicateUserName)))
-                return Result.Failure<ApplicationUser>(InvalidEmail);
+                return Result.Failure<(ApplicationUser, bool)>(InvalidEmail);
 
-            // A concurrent invitation (or registration) created the account first: invite that one, as a moment later
-            // would have. A user name held by an account with another address is a conflict.
+            // A concurrent call (or registration) created the account first: take that one, as a moment later would have.
+            // A user name held by an account with another address is a conflict.
             return await _users.FindByEmailAsync(email) is { } concurrent
-                ? Result.Success(concurrent)
-                : Result.Failure<ApplicationUser>(AddressTaken);
+                ? Result.Success((concurrent, false))
+                : Result.Failure<(ApplicationUser, bool)>(AddressTaken);
         }
 
         // Like registration: the seed's User role when it exists (AccountEndpoints.Register).
         if (await _roles.RoleExistsAsync(IdentityRoles.User))
             await _users.AddToRoleAsync(user, IdentityRoles.User);
-        return Result.Success(user);
+        return Result.Success((user, true));
     }
 
     private static string Hash(string token) =>

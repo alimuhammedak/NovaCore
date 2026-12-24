@@ -91,6 +91,7 @@ internal static class AccountEndpoints
 
     private static async Task<Results<Ok<MessageResponse>, ValidationProblem, ProblemHttpResult>> Register(
         RegisterRequest request,
+        HttpContext context,
         UserManager<ApplicationUser> users,
         RoleManager<ApplicationRole> roles,
         EmailQueue emails,
@@ -101,8 +102,8 @@ internal static class AccountEndpoints
         TimeProvider timeProvider)
     {
         // Counted before the lookup, so every address is limited alike (EmailRecipientLimit).
-        if (!recipientLimit.TryAcquire(users.NormalizeEmail(request.Email)))
-            return EmailRecipientLimit.TooManyEmails;
+        if (!recipientLimit.TryAcquire(users.NormalizeEmail(request.Email), out var retryAfter))
+            return EmailRecipientLimit.TooManyEmails(context, retryAfter);
 
         if (await users.FindByEmailAsync(request.Email) is { } existing)
             return await RegisterAgainAsync(request.Password, existing, users, emails, audit, dummyHash, jwt.Value);
@@ -174,10 +175,16 @@ internal static class AccountEndpoints
 
         var link = EmailLinks.Create(jwt, PasswordResetPage.ResetPath, existing.Id, await users.GeneratePasswordResetTokenAsync(existing));
         // Queued, not sent here, like every email of the provider (EmailQueue).
-        emails.Enqueue(existing.Email!, "Set your password",
-            "This address was registered again before anyone confirmed it, so no password chosen at registration works. "
-            + $"If you are registering, set your password here; it also confirms the address: <a href=\"{HtmlEncoder.Default.Encode(link)}\">Set your password</a>. "
-            + "If you didn't register, ignore this email.");
+        emails.Enqueue(new AccountEmail
+        {
+            Kind = AccountEmailKind.PasswordSetup,
+            ToEmail = existing.Email!,
+            Subject = "Set your password",
+            HtmlBody = "This address was registered again before anyone confirmed it, so no password chosen at registration works. "
+                + $"If you are registering, set your password here; it also confirms the address: <a href=\"{HtmlEncoder.Default.Encode(link)}\">Set your password</a>. "
+                + "If you didn't register, ignore this email.",
+            Link = link
+        });
         audit.RegistrationRepeated(existing.Id);
         return TypedResults.Ok(GenericAccepted);
     }
@@ -188,13 +195,14 @@ internal static class AccountEndpoints
     // password confirms it, through the invitation or the link the repeated registration sent (S-2).
     private static async Task<Results<Ok<MessageResponse>, ProblemHttpResult>> ResendConfirmationEmail(
         ResendConfirmationEmailRequest request,
+        HttpContext context,
         UserManager<ApplicationUser> users,
         EmailQueue emails,
         EmailRecipientLimit recipientLimit,
         IOptions<JwtOptions> jwt)
     {
-        if (!recipientLimit.TryAcquire(users.NormalizeEmail(request.Email)))
-            return EmailRecipientLimit.TooManyEmails;
+        if (!recipientLimit.TryAcquire(users.NormalizeEmail(request.Email), out var retryAfter))
+            return EmailRecipientLimit.TooManyEmails(context, retryAfter);
 
         var user = await users.FindByEmailAsync(request.Email);
         if (user is not null && !await users.IsEmailConfirmedAsync(user) && await users.HasPasswordAsync(user))
@@ -208,8 +216,14 @@ internal static class AccountEndpoints
         var link = EmailLinks.Create(jwt, ConfirmEmailPath, user.Id, await users.GenerateEmailConfirmationTokenAsync(user));
 
         // Queued, not sent here: the answer mustn't wait for the mail server, or its timing would reveal the account.
-        emails.Enqueue(user.Email!, "Confirm your account",
-            $"Welcome! Confirm your email address: <a href=\"{link}\">Confirm</a>");
+        emails.Enqueue(new AccountEmail
+        {
+            Kind = AccountEmailKind.EmailConfirmation,
+            ToEmail = user.Email!,
+            Subject = "Confirm your account",
+            HtmlBody = $"Welcome! Confirm your email address: <a href=\"{link}\">Confirm</a>",
+            Link = link
+        });
     }
 
     internal sealed record MeResponse(

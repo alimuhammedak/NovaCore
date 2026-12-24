@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Cors;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
 using NovaCore.Abstractions.Results;
@@ -11,9 +13,10 @@ using NovaCore.AspNetCore.Http;
 namespace NovaCore.Identity.OpenIddict;
 
 /// <summary>
-/// The sign-in a project's own screen uses instead of the HTML pages (docs/plan/DECISIONS.md D-090, D-091 (1), (2)):
-/// the same rules (<see cref="SignInFlow"/>), JSON in and out. A success opens the provider's session cookie and names
-/// where to go next, the authorization request; the tokens still come only from <c>/connect/token</c> with PKCE.
+/// The sign-in and sign-out a project's own screen uses instead of the HTML pages (docs/plan/DECISIONS.md D-090,
+/// D-091 (1), (2), D-111 (4)): the same rules (<see cref="SignInFlow"/>), JSON in and out. A success opens the provider's
+/// session cookie and names where to go next, the authorization request; the tokens still come only from
+/// <c>/connect/token</c> with PKCE.
 /// The screen is served from this origin: the group answers no cross-origin request (RFC 9700 §2.6) and every POST
 /// needs the antiforgery token in a header.
 /// </summary>
@@ -53,7 +56,7 @@ internal static class SessionEndpoints
 
         session.MapGet("/antiforgery", Antiforgery)
             .WithName("SessionAntiforgery")
-            .WithSummary("Get the antiforgery token the sign-in requests send back in a header");
+            .WithSummary("Get the antiforgery token the sign-in and sign-out requests send back in a header");
 
         session.MapPost("/login", SignIn)
             .WithName("SessionSignIn")
@@ -67,6 +70,11 @@ internal static class SessionEndpoints
             .WithSummary("Finish signing in with an authenticator or recovery code")
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized);
+
+        session.MapPost("/logout", SignOut)
+            .WithName("SessionSignOut")
+            .WithSummary("Sign this browser out of the provider (204 without a session too); revokes no token")
+            .ProducesProblem(StatusCodes.Status400BadRequest);
     }
 
     private static Ok<AntiforgeryTokenResponse> Antiforgery(HttpContext context, IAntiforgery antiforgery, IOptions<AntiforgeryOptions> options)
@@ -102,5 +110,20 @@ internal static class SessionEndpoints
             SignInOutcome.NoTwoFactorSession => ResultHttpExtensions.Problem(NoTwoFactorSession),
             _ => ResultHttpExtensions.Problem(InvalidCode),
         };
+    }
+
+    // The antiforgery token is bound to HttpContext.User, which the bearer token sets and the session cookie doesn't: one
+    // fetched before signing in still works here, one fetched without the Authorization header fails a request with it.
+    private static async Task<Results<NoContent, ProblemHttpResult>> SignOut(
+        HttpContext context, IAntiforgery antiforgery, UserManager<ApplicationUser> users, SecurityAuditLogger audit)
+    {
+        if (!await antiforgery.IsRequestValidAsync(context))
+            return ResultHttpExtensions.Problem(AntiforgeryInvalid);
+
+        await ConnectEndpoints.SignOutSessionAsync(context, await ConnectEndpoints.SessionUserAsync(context, users), audit);
+
+        // A password step whose code never came leaves this cookie; without it nobody can finish that sign-in here.
+        await context.SignOutAsync(IdentityConstants.TwoFactorUserIdScheme);
+        return TypedResults.NoContent();
     }
 }

@@ -74,8 +74,11 @@ internal static class PasswordResetPage
             return EmailForm(context, antiforgery, InvalidEmail);
 
         // Counted before the lookup, so every address is limited alike (EmailRecipientLimit).
-        if (!recipientLimit.TryAcquire(users.NormalizeEmail(email)))
+        if (!recipientLimit.TryAcquire(users.NormalizeEmail(email), out var retryAfter))
+        {
+            EmailRecipientLimit.SetRetryAfter(context.Response, retryAfter);
             return HtmlPage.Message("Check your email", TooManyEmails, StatusCodes.Status429TooManyRequests);
+        }
 
         // Only a confirmed account gets a link; the answer is the same either way.
         var user = await users.FindByEmailAsync(email);
@@ -83,9 +86,15 @@ internal static class PasswordResetPage
         {
             var link = EmailLinks.Create(jwt.Value, ResetPath, user.Id, await users.GeneratePasswordResetTokenAsync(user));
             // Queued, not sent here: the answer mustn't wait for the mail server, or its timing would reveal the account.
-            emails.Enqueue(user.Email!, "Reset your password",
-                $"Set a new password: <a href=\"{HtmlEncoder.Default.Encode(link)}\">Reset your password</a>. "
-                + "If you didn't ask for this, ignore this email; your password stays the same.");
+            emails.Enqueue(new AccountEmail
+            {
+                Kind = AccountEmailKind.PasswordResetLink,
+                ToEmail = user.Email!,
+                Subject = "Reset your password",
+                HtmlBody = $"Set a new password: <a href=\"{HtmlEncoder.Default.Encode(link)}\">Reset your password</a>. "
+                    + "If you didn't ask for this, ignore this email; your password stays the same.",
+                Link = link
+            });
             audit.PasswordResetRequested(user.Id);
         }
 

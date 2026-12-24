@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using NovaCore.Abstractions.MultiTenancy;
 using NovaCore.Abstractions.Results;
 using NovaCore.EntityFrameworkCore.MultiTenancy;
 using NovaCore.MultiTenancy;
@@ -16,7 +17,8 @@ namespace NovaCore.Api.Tests.Databases;
 /// is a member of it and it is active (F7b.2, D-076 (3)), and holds there what its roles there grant, per tenant (F7b.4,
 /// D-076 (7)); an event's handler works in the tenant that saved the event, in the trace of the request that saved it
 /// (F7b.5, D-076 (8)); a tenant is suspended or closed and reopened, and a closed one's data is deleted (F7b.6,
-/// D-076 (9)). Every test works with tenants and subjects of its own, so the tests of a class share one database.
+/// D-076 (9)); the directory lists a tenant's members and a person's memberships, and renames a tenant (F11.1, D-111 (1)).
+/// Every test works with tenants and subjects of its own, so the tests of a class share one database.
 /// </summary>
 public abstract class TenancyScenarios<TFixture>(TFixture fixture) : IClassFixture<TFixture>
     where TFixture : TenancyFixture
@@ -400,11 +402,14 @@ public abstract class TenancyScenarios<TFixture>(TFixture fixture) : IClassFixtu
             (await directory.RemoveMemberAsync(tenant, alice, Cancellation)).Error.Code,
             (await directory.SuspendAsync(missing, Cancellation)).Error.Code,
             (await directory.CloseAsync(missing, Cancellation)).Error.Code,
-            (await directory.ActivateAsync(missing, Cancellation)).Error.Code
+            (await directory.ActivateAsync(missing, Cancellation)).Error.Code,
+            (await directory.MembersAsync(missing, Cancellation)).Error.Code,
+            (await directory.RenameAsync(missing, "Renamed", Cancellation)).Error.Code
         });
 
         Assert.Equal(
-            ["tenant.not_found", "tenant.member_not_found", "tenant.not_found", "tenant.not_found", "tenant.not_found"],
+            ["tenant.not_found", "tenant.member_not_found", "tenant.not_found", "tenant.not_found", "tenant.not_found",
+                "tenant.not_found", "tenant.not_found"],
             errors);
         Assert.Empty(await Fixture.InDirectoryAsync(directory => directory.TenantsOfAsync(alice, Cancellation)));
     }
@@ -448,6 +453,155 @@ public abstract class TenancyScenarios<TFixture>(TFixture fixture) : IClassFixtu
         Assert.Equal(["Alpha", "Beta"], memberships.Select(membership => membership.Name), StringComparer.Ordinal);
         Assert.Equal([TenancyFixture.Reader], memberships[0].Roles);
         Assert.Equal([TenancyFixture.Reader, TenancyFixture.Writer], memberships[1].Roles);
+    }
+
+    [Fact]
+    public async Task The_members_of_a_tenant_are_its_own_with_their_roles_whatever_tenant_the_scope_is_in()
+    {
+        var (alice, bob, carol) = (Subject(), Subject(), Subject());
+        var (mine, theirs) = (await Fixture.AddTenantAsync(), await Fixture.AddTenantAsync(carol));
+        await AddMemberAsync(mine, alice, TenancyFixture.Reader, TenancyFixture.Writer);
+        await AddMemberAsync(mine, bob);
+        // Alice is in the other tenant too, with another role: neither the member nor the role may cross over.
+        await AddMemberAsync(theirs, alice, TenancyFixture.Reader);
+
+        foreach (var scopeTenant in new Guid?[] { null, mine, theirs })
+        {
+            var members = await MembersAsync(mine, scopeTenant);
+
+            Assert.Equal(new[] { alice, bob }.Order(StringComparer.Ordinal),
+                members.Select(member => member.Subject).Order(StringComparer.Ordinal));
+            Assert.Equal([TenancyFixture.Reader, TenancyFixture.Writer],
+                members.Single(member => string.Equals(member.Subject, alice, StringComparison.Ordinal)).Roles);
+            Assert.Empty(members.Single(member => string.Equals(member.Subject, bob, StringComparison.Ordinal)).Roles);
+        }
+    }
+
+    [Fact]
+    public async Task The_members_of_a_tenant_are_listed_in_every_status()
+    {
+        var alice = Subject();
+        var tenant = await Fixture.AddTenantAsync(alice);
+
+        await ChangeAsync(directory => directory.SuspendAsync(tenant, Cancellation));
+        Assert.Equal([alice], (await MembersAsync(tenant)).Select(member => member.Subject), StringComparer.Ordinal);
+        await ChangeAsync(directory => directory.CloseAsync(tenant, Cancellation));
+        Assert.Equal([alice], (await MembersAsync(tenant)).Select(member => member.Subject), StringComparer.Ordinal);
+        await MarkDeletingAsync(tenant);
+        Assert.Equal([alice], (await MembersAsync(tenant)).Select(member => member.Subject), StringComparer.Ordinal);
+    }
+
+    // Unlike an unknown tenant, which is not found.
+    [Fact]
+    public async Task A_tenant_without_members_has_an_empty_member_list() =>
+        Assert.Empty(await MembersAsync(await Fixture.AddTenantAsync()));
+
+    // "This person belongs to no other tenant" is a security rule: a suspended or closed tenant can be active again.
+    [Fact]
+    public async Task The_memberships_of_a_subject_count_every_tenant_with_its_status_where_the_tenants_count_the_active()
+    {
+        var alice = Subject();
+        // Opened in another order than their names': the list goes by name.
+        var (suspended, deleting, active, closed) = await Fixture.InDirectoryAsync(async directory => (
+            await directory.CreateAsync("Delta, suspended", Cancellation),
+            await directory.CreateAsync("Charlie, deleting", Cancellation),
+            await directory.CreateAsync("Alpha, active", Cancellation),
+            await directory.CreateAsync("Bravo, closed", Cancellation)));
+        foreach (var tenant in new[] { suspended, deleting, active })
+            await AddMemberAsync(tenant, alice, TenancyFixture.Reader);
+        await AddMemberAsync(closed, alice, TenancyFixture.Reader, TenancyFixture.Writer);
+        await AddMemberAsync(await Fixture.AddTenantAsync(), Subject(), TenancyFixture.Writer);
+        await ChangeAsync(directory => directory.SuspendAsync(suspended, Cancellation));
+        await ChangeAsync(directory => directory.CloseAsync(closed, Cancellation));
+        await MarkDeletingAsync(deleting);
+
+        var memberships = await Fixture.InDirectoryAsync(directory => directory.MembershipsOfAsync(alice, Cancellation));
+
+        Assert.Equal(
+            [
+                (active, "Alpha, active", TenantStatus.Active),
+                (closed, "Bravo, closed", TenantStatus.Closed),
+                (deleting, "Charlie, deleting", TenantStatus.Deleting),
+                (suspended, "Delta, suspended", TenantStatus.Suspended)
+            ],
+            memberships.Select(membership => (membership.TenantId, membership.Name, membership.Status)));
+        Assert.Equal([TenancyFixture.Reader], memberships[0].Roles);
+        Assert.Equal([TenancyFixture.Reader, TenancyFixture.Writer], memberships[1].Roles);
+        Assert.Equal([active], (await Fixture.InDirectoryAsync(directory => directory.TenantsOfAsync(alice, Cancellation)))
+            .Select(tenant => tenant.TenantId));
+        Assert.Empty(await Fixture.InDirectoryAsync(directory => directory.MembershipsOfAsync(Subject(), Cancellation)));
+    }
+
+    [Fact]
+    public async Task A_renamed_tenant_shows_its_new_name_at_once_and_no_other_tenant_changes()
+    {
+        var alice = Subject();
+        var (renamed, other) = (await Fixture.AddTenantAsync(alice), await Fixture.AddTenantAsync(alice));
+        using var client = Fixture.ClientFor(alice);
+        Assert.Equal([NotesPermissions.Read, NotesPermissions.Write], await PermissionsAsync(client, renamed));
+        var longest = new string('n', 200);
+
+        await ChangeAsync(directory => directory.RenameAsync(renamed, "Renamed", Cancellation));
+        Assert.Equal(("Renamed", TenantStatus.Active), await NameAndStatusAsync(alice, renamed));
+        Assert.Equal(("Tenant", TenantStatus.Active), await NameAndStatusAsync(alice, other));
+
+        // The same name again is no error, and the longest a new tenant may have fits.
+        await ChangeAsync(directory => directory.RenameAsync(renamed, "Renamed", Cancellation));
+        await ChangeAsync(directory => directory.RenameAsync(renamed, longest, Cancellation));
+        Assert.Equal((longest, TenantStatus.Active), await NameAndStatusAsync(alice, renamed));
+        Assert.Equal([NotesPermissions.Read, NotesPermissions.Write], await PermissionsAsync(client, renamed));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData(null)]
+    public async Task A_blank_name_is_refused_for_a_renamed_tenant_as_for_a_new_one(string? name)
+    {
+        var alice = Subject();
+        var tenant = await Fixture.AddTenantAsync(alice);
+
+        await Assert.ThrowsAnyAsync<ArgumentException>(() =>
+            Fixture.InDirectoryAsync(directory => directory.CreateAsync(name!, Cancellation)));
+        await Assert.ThrowsAnyAsync<ArgumentException>(() =>
+            Fixture.InDirectoryAsync(directory => directory.RenameAsync(tenant, name!, Cancellation)));
+
+        Assert.Equal(("Tenant", TenantStatus.Active), await NameAndStatusAsync(alice, tenant));
+    }
+
+    [Fact]
+    public async Task A_name_over_the_limit_is_refused_for_a_renamed_tenant_as_for_a_new_one()
+    {
+        var alice = Subject();
+        var tenant = await Fixture.AddTenantAsync(alice);
+        var tooLong = new string('n', 201);
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            Fixture.InDirectoryAsync(directory => directory.CreateAsync(tooLong, Cancellation)));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            Fixture.InDirectoryAsync(directory => directory.RenameAsync(tenant, tooLong, Cancellation)));
+
+        Assert.Equal(("Tenant", TenantStatus.Active), await NameAndStatusAsync(alice, tenant));
+    }
+
+    [Fact]
+    public async Task A_suspended_or_closed_tenant_is_renamed_without_reopening_it_or_restarting_its_retention()
+    {
+        var alice = Subject();
+        var tenant = await Fixture.AddTenantAsync(alice);
+        await ChangeAsync(directory => directory.SuspendAsync(tenant, Cancellation));
+        await ChangeAsync(directory => directory.RenameAsync(tenant, "While suspended", Cancellation));
+        Assert.Equal(("While suspended", TenantStatus.Suspended), await NameAndStatusAsync(alice, tenant));
+
+        await ChangeAsync(directory => directory.CloseAsync(tenant, Cancellation));
+        var closedBy = TimeProvider.System.GetUtcNow();
+        // Past the clock's resolution, so a retention the rename restarted would start after closedBy.
+        await Task.Delay(TimeSpan.FromMilliseconds(50), Cancellation);
+        await ChangeAsync(directory => directory.RenameAsync(tenant, "While closed", Cancellation));
+
+        Assert.Equal(("While closed", TenantStatus.Closed), await NameAndStatusAsync(alice, tenant));
+        Assert.Contains(tenant, await Fixture.InDirectoryAsync(directory =>
+            directory.ClosedBeforeAsync(closedBy.AddMilliseconds(20), Cancellation)));
     }
 
     [Fact]
@@ -541,9 +695,11 @@ public abstract class TenancyScenarios<TFixture>(TFixture fixture) : IClassFixtu
         {
             (await directory.ActivateAsync(tenant, Cancellation)).Error.Code,
             (await directory.SuspendAsync(tenant, Cancellation)).Error.Code,
-            (await directory.CloseAsync(tenant, Cancellation)).Error.Code
+            (await directory.CloseAsync(tenant, Cancellation)).Error.Code,
+            (await directory.RenameAsync(tenant, "Renamed", Cancellation)).Error.Code
         });
-        Assert.Equal(["tenant.deleting", "tenant.deleting", "tenant.deleting"], refusals);
+        Assert.Equal(["tenant.deleting", "tenant.deleting", "tenant.deleting", "tenant.deleting"], refusals);
+        Assert.Equal(("Tenant", TenantStatus.Deleting), await NameAndStatusAsync(alice, tenant));
         Assert.Contains(tenant, await Fixture.InDirectoryAsync(directory =>
             directory.ClosedBeforeAsync(DateTimeOffset.MaxValue, Cancellation)));
 
@@ -615,6 +771,25 @@ public abstract class TenancyScenarios<TFixture>(TFixture fixture) : IClassFixtu
 
     private Task ChangeAsync(Func<TenantDirectory, Task<Result>> change) =>
         Fixture.InDirectoryAsync(async directory => Assert.True((await change(directory)).IsSuccess));
+
+    // The tenant's members, asked for in a scope of its own that works in scopeTenant, or in none.
+    private async Task<IReadOnlyList<TenantMember>> MembersAsync(Guid tenant, Guid? scopeTenant = null)
+    {
+        await using var scope = Fixture.Host.Services.CreateAsyncScope();
+        if (scopeTenant is { } id)
+            scope.ServiceProvider.GetRequiredService<TenantContext>().Use(id);
+
+        var members = await scope.ServiceProvider.GetRequiredService<TenantDirectory>().MembersAsync(tenant, Cancellation);
+        Assert.True(members.IsSuccess);
+        return members.Value;
+    }
+
+    private async Task<(string Name, TenantStatus Status)> NameAndStatusAsync(string member, Guid tenant)
+    {
+        var memberships = await Fixture.InDirectoryAsync(directory => directory.MembershipsOfAsync(member, Cancellation));
+        var membership = Assert.Single(memberships, membership => membership.TenantId == tenant);
+        return (membership.Name, membership.Status);
+    }
 
     private async Task<string> DeletionErrorAsync(Guid tenant) =>
         (await Fixture.InDirectoryAsync(directory => directory.DeleteAsync(tenant, Cancellation))).Error.Code;

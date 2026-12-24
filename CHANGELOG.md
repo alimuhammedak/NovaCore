@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-24
+
+### Added
+
+- Multi-tenancy: `TenantDirectory.MembersAsync(tenant)` lists a tenant's members with their roles (`tenant.not_found` for
+  an unknown one), `MembershipsOfAsync(subject)` every membership of a person with the tenant's `TenantStatus`, suspended
+  and closed tenants included (`TenantsOfAsync` still returns active ones only; a rule such as "belongs to no other
+  tenant" needs the new one), and `RenameAsync(tenant, name)` changes a tenant's name under the rules of `CreateAsync`
+  (`tenant.deleting` once its deletion has started). New records `TenantMember` and `TenantMembershipDetails`. They check
+  no permission: the calling endpoint does. No migration.
+- Identity provider: `AccountInvitations.CreateAccountAsync(email, displayName, ct)` opens a passwordless, unconfirmed account
+  without an invitation or an email and returns its id; an address that has an account gets that account's id, unchanged.
+  Errors are `InviteAsync`'s plus `invitation.invalid_display_name` (over 128 characters). A new account is audited as
+  `SECURITY account_created` (event 48). `InviteAsync` works as before and invites such an account later.
+- Identity provider: `IEmailSender.SendAsync(AccountEmail, CancellationToken)` hands a sender the email's kind
+  (`AccountEmailKind`) and its link or code apart from the text, so a project writes its own emails without comparing
+  subjects or parsing the HTML. It has a default body: an existing sender compiles unchanged and gets the same email. A
+  sender that wraps another implements both members.
+- Identity provider: `POST /api/v1/auth/session/logout` signs a browser out of the provider from a project's own screen
+  (antiforgery token in `X-XSRF-TOKEN`, no CORS, 204 without a session too). It revokes no token: revoke the refresh token
+  at `/connect/revoke`; `/api/v1/auth/logout-all` signs out everywhere.
+- Every 429 carries `Retry-After` in whole seconds: the rate limiter's when its lease reports a time (the core's fixed
+  windows report their whole length), and the email limit's per address (`account.too_many_emails`), which tells what is
+  left of that address's window. The CORS policy exposes the header. A host's own `RateLimiterOptions.OnRejected` replaces
+  the core's and writes the header itself.
+
 ## [0.2.1] - 2026-12-24
 
 ### Changed

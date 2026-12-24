@@ -168,8 +168,7 @@ internal static class ConnectEndpoints
         UserManager<ApplicationUser> users,
         SecurityAuditLogger audit)
     {
-        var session = await context.AuthenticateAsync(IdentityConstants.ApplicationScheme);
-        var user = session.Succeeded ? await users.GetUserAsync(session.Principal) : null;
+        var user = await SessionUserAsync(context, users);
 
         // A signed-in browser is asked first, so a link or a form on another site can't sign it out (logout CSRF;
         // RP-Initiated Logout 1.0 §2 asks for the question when there's no id_token_hint, docs/plan/RESEARCH.md R-086).
@@ -178,15 +177,31 @@ internal static class ConnectEndpoints
         if (user is not null && !(HttpMethods.IsPost(context.Request.Method) && await antiforgery.IsRequestValidAsync(context)))
             return await SignOutQuestionAsync(context, antiforgery, antiforgeryOptions.Value.FormFieldName);
 
-        if (user is not null)
-            audit.SignedOut(user.Id);
-
-        await context.SignOutAsync(IdentityConstants.ApplicationScheme);
+        await SignOutSessionAsync(context, user, audit);
 
         // OpenIddict redirects to the post_logout_redirect_uri when the client registered it.
         return Results.SignOut(
             new AuthenticationProperties { RedirectUri = "/" },
             [OpenIddictServerAspNetCoreDefaults.AuthenticationScheme]);
+    }
+
+    /// <summary>The account signed in at the provider in this browser, if any.</summary>
+    internal static async Task<ApplicationUser?> SessionUserAsync(HttpContext context, UserManager<ApplicationUser> users)
+    {
+        var session = await context.AuthenticateAsync(IdentityConstants.ApplicationScheme);
+        return session.Succeeded ? await users.GetUserAsync(session.Principal) : null;
+    }
+
+    /// <summary>
+    /// Ends the provider's session in this browser, for this endpoint and the JSON sign-out (<see cref="SessionEndpoints"/>).
+    /// The caller has checked the antiforgery token.
+    /// </summary>
+    internal static async Task SignOutSessionAsync(HttpContext context, ApplicationUser? user, SecurityAuditLogger audit)
+    {
+        if (user is not null)
+            audit.SignedOut(user.Id);
+
+        await context.SignOutAsync(IdentityConstants.ApplicationScheme);
     }
 
     // The question posts the end-session request's own parameters back (client_id, post_logout_redirect_uri, state, ...),

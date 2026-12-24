@@ -5,6 +5,17 @@
 
 ## Adımlar
 
+### Faz 11
+
+- [x] F11.1 (0c2bebe): `TenantDirectory.MembersAsync`, `MembershipsOfAsync`, `RenameAsync`; kapalı kurum yeniden adlandırılır, silinen adlandırılmaz.
+  Testler tam pakette koşar (D-110 (5)): `SqliteTenancyTests`, `SqlServerTenancyTests`, `PostgreSqlTenancyTests`.
+- [x] F11.2 (13c4a7c): `AccountInvitations.CreateAccountAsync`; yeni hesap `account_created` (48) olarak denetlenir, `InviteAsync` aynı kalır.
+  Testler tam pakette koşar: `AccountCreationTests`; ayrıca `InvitationTests`, `RegistrationTests`.
+- [x] F11.3 (14a4dd5): `AccountEmail` ve `IEmailSender`ın varsayılan gövdeli üyesi; eski gönderici aynı postayı alır, `ToString` link ve kod basmaz.
+- [x] F11.4 (8e4308d): `POST /api/v1/auth/session/logout`; `/connect/endsession` ile aynı çıkış adımları, token iptali yok. Testleri tam pakette koşar.
+- [x] F11.5 (10c51dd): 429 cevapları `Retry-After` taşır; e-posta sınırı adresin kendi penceresinin kalanını söyler, host `OnRejected`ı ezilmez.
+- [x] F11.6: 0.3.0 hazırlığı; `VersionPrefix`, CHANGELOG, README, `PublicAPI` Shipped. Baseline yayına kadar 0.2.0 kalır.
+
 ### Faz 0
 - [x] F0.1 (849a30d, b87f5ea, 610163e): Baseline `849a30d` main'de, docker-compose.yml hariç (D-008). LICENSE (MIT) ve CHANGELOG eklendi. Compose SA parolasını `.env`'den okuyor, parola git geçmişinde yok. `.gitignore`'da değişiklik gerekmedi.
 - [x] F0.2 (f865e89): ASP.NET Core ve EF paketleri 10.0.12'ye (dotnet-ef dahil), OTel 1.19.x'e, Scalar 2.17.9'a çıktı. İki yüksek açık (R-028) top-level güncellemeyle kapandı, transitive pinning gerekmedi. NU1903/NU1904 artık hata. `restore --force` temiz, build 0 uyarı, 33/33 test yeşil. Q-09 kapsamındaki paketlere dokunulmadı.
@@ -1323,6 +1334,15 @@ F9.1'in alt adım tablosu arşivde (PROGRESS-ARSIV.md, "### Faz 9 F9.1 tablosu")
 
 ## Eski devir notları
 
+**2026-11-28, Faz 10 kapandı ve merge edildi (PR #50, `9028e20`, D-106 (3) ön onayı, CI yeşil; gece koşusu).** Adımları ve doğrulaması arşivin "Adımlar" bölümünde. `main` 0.2.0'a hazır: `VersionPrefix` 0.2.0, PublicAPI Shipped, CHANGELOG `[0.2.0] - 2026-11-28`, baseline 0.1.0'a karşı package validation CI'da yeşil.
+
+- **Tam paket (D-106 (4)), 2026-11-28:** `main` (`789c260`) üzerinde Docker açıkken `dotnet test --solution NovaCore.slnx`: 835/835 geçti, 0 atlandı (SQL Server ve PostgreSQL katmanları dahil), 8 dk. CodeRabbit CLI girişi yapıldı; Faz 8'in CLI incelemesi PR #35 merge edildiği için düştü.
+- **Tag öncesi işler (kullanıcının isteğiyle, 2026-11-28):** DA-13…DA-15 → D-107; D-094/D-095 hücreleri düzeltildi; `novacore-night` skill'ine CodeRabbit'in PR #35 notları (…609, …617, …626) işlendi; Dependabot #48 kapatıldı; SonarCloud'da S2068 ve S5122 (L96) false positive işaretlendi, kalite kapısı OK. SDK 10.0.404 kuruldu, `global.json` (kök ve şablon) ona geçti (Dependabot #51'in yerine).
+- **CodeRabbit CLI (D-102 (11)):** sürüm aralığı 156 dosya, ücretsiz sınır 150: `src/` `v0.1.0`'a karşı incelendi, 12 bulgu. Düzeltilen (önce kırmızı test): 429 nesnesi her istekte yeni (`RecipientEmailLimitTests`), seeder adresleri metinle karşılaştırır (`ClientSeedTests`). Yanlış pozitif: `PublicAPI.Shipped` (D-102 (1)), `PasswordResetCodes` iadesi (bilinçli "sıkı taraf"). Sekizi koşuluyla SONRAYA'da; kayıt yarışının düzeltmesi CI'da kararsız çıktı (kazananın eşzamanlı yazması), geri alındı ve onlardan biri.
+- **Sürüm (2026-11-28, kullanıcı onayı):** PR #57 CI yeşilken merge edildi (`1db1187`), `v0.2.0` tag'i atıldı, release.yml yeşil (9 paket). Ardından baseline 0.2.0'a yükseldi (ci.yml, release.yml) ve DECISIONS `protectedPaths`'e geri eklendi (D-102 (12)).
+- **Sürprizler:** Dependabot #48 paketlenen projelere doğrudan `PackageReference` ekliyordu (alınmadı). Baseline SDK'da her restore'da `PackageDownload` olarak giriyor (DA-15, R-162); kök `nuget.config` `auditSources` olmadan kimliksiz restore'u kırabilirdi (V10-1). `AllowRegistration=false` iken anonim `POST /register` 404 değil 401 alır (fallback policy).
+- **Sıradaki tag'den önce bilinmesi gerekenler:** baseline sürümü iki yerde (ci.yml `package-validation`, release.yml), her sürümde birlikte yükselir. Q-40 sürüyor.
+
 **2026-11-27, Faz 6e kapandı ve merge edildi (PR #49, `83ad2ef`, kullanıcı onayı, CI yeşil).** Adımları ve doğrulaması arşivin "Adımlar" bölümünde. DAST'ın ilk koşusundan çıkan her şey kapandı: V6e-5/V6e-6 (tarayıcının koşabilmesi), S-15…S-20 (OpenAPI belgesinin 401/403'ü, doğrulama kısıtları, şema adları, CSP `base-uri`), son doğrulamanın V6e-7/V6e-8'i (`ed41255`). Kararlar D-101, D-102, D-103, D-105; araştırma R-155…R-161.
 
 - **Yapılmayan:** F6e.3 (OpenID conformance) D-102 (2) gereği bir sonraki sürümden önce. Tam paketin SQL Server ve PostgreSQL katmanları (98 test) kullanıcı kararıyla Faz 10'dan sonra, 0.2.0 tag'inden önce. CodeRabbit CLI oturum açamadı (`coderabbit auth login`).
@@ -1734,6 +1754,9 @@ Gece alınan kalıcı kararlar. Sabah tek düzenlemeyle DECISIONS'a işlenir (D-
 | DA-10 | Onaysız hesaba farklı şifreyle ikinci kayıt gelirse şifre silinir ve sahibine şifre kurma bağlantısı gider; sıfırlama sayfası şifresiz onaysız hesabı kabul edip aynı adımda onaylar (R-084'teki değişmezin yerine). Audit olayı EventId 46. | S-1; R-155 (Sudhodanan & Paverd §6.2.2); `6d709a4` |
 | DA-11 | Rol atamasında yükseltme koruması rolün adına değil izinlerine bakar: rolün izinlerinde `identity:*` varsa `identity:roles:manage` gerekir (D-053 (6)'yı genişletir). | S-4; `a484278` |
 | DA-12 | Çok kiracılılık eklentisi kurum rollerinde `identity:` önekli izni açılışta reddeder (D-080 (3)'ün "eklenti denetlemez" cümlesinin yerine). | S-3; `a39e0e7` |
+| DA-13 | S-10: onay ve sıfırlama linklerinin ortak `TokenLifespan`'ı 6 saat kalır; yalnız yorum düzeltildi | NIST SP 800-63B-4 e-postalanan kurtarma sırrına 24 saate kadar izin verir (R-137); kısa yol 15 dakikalık koddur. `306b6f7` |
+| DA-14 | S-11: handler'dan atılan exception kişisel veri değil id taşır (mesaj `OutboxMessage.Error`'a ve loga gider); kod değişmez | Bugünkü handler'lar kişisel veri taşımıyor; yalnız tip adını saklamak sütunun teşhis değerini öldürür. `306b6f7` |
+| DA-15 | F10.5: package validation baseline (`PackageValidationBaselineVersion`) `Directory.Build.props`'ta değil, yalnız pack eden iş akışlarında `-p:` ile (restore ve pack adımı), `packages: read` ve `GITHUB_TOKEN` yalnız orada; kök `nuget.config` source mapping'le | SDK baseline'ı her restore'da `PackageDownload` olarak ekliyor (`Microsoft.NET.ApiCompat.targets:18-24`): props'ta olsaydı her geliştirici restore'u ve her CI job'u GitHub Packages token'ı isterdi (D-050). |
 
 ## Kapanan "Kullanıcıya kalanlar" satırları (2026-11-27, D-102)
 

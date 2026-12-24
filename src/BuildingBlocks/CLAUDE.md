@@ -71,8 +71,11 @@ without it: the add-on finds no assembly itself, Y-20), `NovaCore.Scalar`
 (`MapCoreScalar`), `NovaCore.Identity.OpenIddict` (`AddCoreIdentityServer`: an OpenID Connect provider on ASP.NET Core
 Identity + OpenIddict, D-026), `NovaCore.MultiTenancy` (`AddCoreMultiTenancy`: tenants, memberships, their roles and the
 life cycle, with no third-party library; it uses AspNetCore for the tenant resolution and EntityFrameworkCore for
-`TenantData`, which deletes a closed tenant's rows from every module context). A new third-party integration becomes a
-new add-on, not a dependency of the core.
+`TenantData`, which deletes a closed tenant's rows from every module context). `TenantDirectory` checks no permission and
+ignores the scope's tenant, so every query in it names its tenant or subject; `TenantsOfAsync` answers for active tenants
+only, `MembershipsOfAsync` for every status (a rule about the person asks that one). No HTTP endpoint (D-076 (10)). A
+method that changes what a member may do drops the permission cache; `RenameAsync` doesn't, since no cache holds the name.
+A new third-party integration becomes a new add-on, not a dependency of the core.
 
 `NovaCore.Identity.OpenIddict` owns `IdentityServerDbContext` but no migrations: it doesn't reference
 NovaCore.EntityFrameworkCore, so the host registers the context with `AddModuleDbContext` (its database, provider and
@@ -116,6 +119,10 @@ assembly that declares the request types, so each module calls it (root `CLAUDE.
 - **Rate limits count a client, not an address** (S-6, R-157): the global limiter and `"strict"` partition by
   `CoreWebExtensions.ClientPartition`: an IPv4 address, an IPv6 address's /64, an IPv4-mapped IPv6 address as its IPv4
   address. A new core policy that partitions by client uses it too, not `RemoteIpAddress.ToString()`.
+- **A 429 carries `Retry-After`** (whole seconds, rounded up, at least 1; D-111 (5)) when the limiter's lease reports a
+  time: .NET 10's fixed window reports its whole length, a `ConcurrencyLimiter` nothing. `AddCoreWeb` sets `OnRejected` in
+  a `PostConfigure` with `??=`, so a host's own one, configured before or after, runs alone. The CORS policy exposes the
+  header.
 - **Authorization is closed by default:** `AddCoreAuthorization` sets `FallbackPolicy = RequireAuthenticatedUser`, so an
   endpoint without authorization metadata, and a request that matches none, needs a signed-in caller (R-073). An
   endpoint a building block maps for anonymous callers (health, the OpenAPI document, Scalar, the identity provider's
@@ -138,7 +145,7 @@ assembly that declares the request types, so each module calls it (root `CLAUDE.
 - **They are NuGet packages, so their public surface is tracked:**
   - Every public member has an XML doc comment. The docs also appear in consumers' OpenAPI documents (R-041), so
     describe behaviour and keep the claims true to the code.
-  - `PublicAPI.Shipped.txt` lists the API of the current release (0.2.1) and `PublicAPI.Unshipped.txt` every change since
+  - `PublicAPI.Shipped.txt` lists the API of the current release (0.3.0) and `PublicAPI.Unshipped.txt` every change since
     (RS0016/RS0017).
   - Package validation compares each package with the last release, but only where packing passes
     `-p:PackageValidationBaselineVersion=<v>`: `ci.yml`'s `package-validation` job and `release.yml`, each in its

@@ -19,9 +19,9 @@
 ## Faz sırası ve bağımlılıklar
 
 ```
-0 → 1 → 2a → 2b → 2c → 3a → 3b → 4a → 4b → 4c → 4d → 5 → 6a → 6b → 6c → 6d → 7a → 7b → 8 → 9 → 6e → 10
+0 → 1 → 2a → 2b → 2c → 3a → 3b → 4a → 4b → 4c → 4d → 5 → 6a → 6b → 6c → 6d → 7a → 7b → 8 → 9 → 6e → 10 → 11
 ```
-10, 2026-11-27'de 0.2.0 sürüm hazırlığı olarak eklendi (D-102); 6e'nin açık kalan DAST triajını da kapatır. 9, 2026-11-13'te gece koşusuyla eklendi (D-096); 6e'den önce yürür, çünkü denetimler son kod yüzeyini ve son paket sürümlerini görmeli (D-071 (3)). Gece koşusunda (`/novacore-night`) fazlar aynı koşuda art arda yürür ve merge ön onaylıdır (D-096); onun dışında aşağıdaki kurallar geçerlidir.
+11, 2026-12-24'te iki tüketicinin ihtiyaçlarıyla 0.3.0 olarak eklendi (D-110). 10, 2026-11-27'de 0.2.0 sürüm hazırlığı olarak eklendi (D-102); 6e'nin açık kalan DAST triajını da kapatır. 9, 2026-11-13'te gece koşusuyla eklendi (D-096); 6e'den önce yürür, çünkü denetimler son kod yüzeyini ve son paket sürümlerini görmeli (D-071 (3)). Gece koşusunda (`/novacore-night`) fazlar aynı koşuda art arda yürür ve merge ön onaylıdır (D-096); onun dışında aşağıdaki kurallar geçerlidir.
 
 
 Bir faza başlamadan önce kendisinden önceki tüm fazlar PROGRESS.md'de "tamam" olarak işaretlenmiş olmalıdır. 4d koşulludur: F4d.1'deki karar fazı gereksiz kılarsa faz `✅ tamam (atlandı)` olarak işaretlenir. 4c ve 4d, 2026-09-28'de tüketici hazırlığı araştırmasıyla eklendi (D-033, [proposals/tuketici-hazirligi.md](proposals/tuketici-hazirligi.md)). 6a–6e, 2026-10-21'de güvenlik ve kalite araştırmasıyla eklendi (D-042…D-049, [proposals/guvenlik-kalite-kararlari.md](proposals/guvenlik-kalite-kararlari.md)). 7a ve 7b, 2026-10-23'te CRM-Nominal geçişi değerlendirmesiyle eklendi (D-068…D-071, [proposals/crm-cok-kiracililik.md](proposals/crm-cok-kiracililik.md)). 6e'den önce yürürler: 6e'nin denetimleri son kod yüzeyini görmeli (D-071 (3)). 8, 2026-11-09'da CRM-Nominal'in giriş ekranı sorunuyla eklendi (D-090, R-136); aynı gerekçeyle 6e'den önce yürür.
@@ -412,3 +412,20 @@ Kaynak: [proposals/crm-cok-kiracililik.md](proposals/crm-cok-kiracililik.md) (ku
 **Merge'den sonra (kullanıcı, D-102 (11), (12)):** SonarCloud kalite kapısı yeşil; `v0.2.0` tag'i ve `release.yml`; ardından `docs/plan/DECISIONS.md` `protectedPaths`'e geri eklenir (D-032).
 
 **Bu fazda yapılmayacaklar:** Yapılmayacaklar listesindeki hiçbir madde; OpenID conformance suite (D-102 (2)); kayıt akışını "önce e-posta" yapmak (D-102 (4)); Payments'a idempotency (D-102 (7)); SDK 11; Microsoft dışı yeni paket; bastırma; tag ve yayın.
+
+---
+
+## Faz 11 — Tüketici parçaları (0.3.0)
+
+**Amaç:** CRM-Nominal ve MeshClick'in NovaCore'un tablolarına uzanarak ya da kopyalayarak çözdüğü işleri paketlere almak (D-110, D-111). Branch: `faz/11-tuketici-parcalari`, `bakim/0.2.1` üzerinden. Bütün değişiklikler ekleyicidir; 0.2.0 baseline'ına karşı package validation temiz kalır.
+
+- **F11.1 — Üye listesi ve kurum adı (D-111 (1)).** `TenantDirectory.MembersAsync`, `MembershipsOfAsync`, `RenameAsync`. Dosyalar: `NovaCore.MultiTenancy`, testleri, README. Kabul: askıdaki ve kapalı kurumun üyeliği `MembershipsOfAsync`'te görünür, `TenantsOfAsync`'te görünmez; başka kurumun üyesi sızmaz; ad kuralları oluşturmayla aynıdır.
+- **F11.2 — Davetsiz hesap açma (D-111 (2)).** `AccountInvitations.CreateAccountAsync`. Kabul: e-posta kuyruğa girmez, davet satırı oluşmaz, var olan hesap değişmez, eşzamanlı iki çağrı tek hesap açar.
+- **F11.3 — Türü belli e-posta (D-111 (3)).** `AccountEmail`, `IEmailSender`'ın varsayılan üyesi, kuyruk ve beş çağrı yeri. Kabul: yalnız eski üyeyi uygulayan gönderici aynı postayı alır; yeni üyeyi uygulayan tür, link ve kodu ayrı alır; `ToString` link ve kod basmaz.
+- **F11.4 — Başsız çıkış (D-111 (4)).** `POST /api/v1/auth/session/logout`, OpenAPI belgesi, uç listesi testi, denetim kaydı. Kabul: antiforgery'siz istek reddedilir, oturumsuz istek 204 alır, çıkıştan sonra çerez geçmez.
+- **F11.5 — `Retry-After` (D-111 (5)).** Hız sınırlayıcı ve alıcı e-posta sınırı. Kabul: iki 429 da başlığı taşır, host'un `OnRejected`'ı ezilmez.
+- **F11.6 — Sürüm hazırlığı.** README, scoped CLAUDE.md'ler, şablon, CHANGELOG, `VersionPrefix` 0.3.0, `PublicAPI.Unshipped` → `Shipped`.
+
+**Faz doğrulaması:** tam paket (Docker katmanlarıyla), `eng/template-smoke.sh`, kapılar, `code-review`, CI yeşil, `main`'e PR ve merge (D-110 (5)).
+
+**Bu fazda yapılmayacaklar:** Yapılmayacaklar listesindeki hiçbir madde; D-110 (4)'teki kapsam dışı işler; kırıcı API değişikliği; Microsoft dışı yeni paket; bastırma; tag ve yayın.

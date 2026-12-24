@@ -8,6 +8,9 @@ namespace NovaCore.Identity.OpenIddict;
 /// </summary>
 public sealed class ApplicationUser : IdentityUser<Guid>
 {
+    /// <summary>The longest <see cref="DisplayName"/> a request may set (registration, <see cref="AccountInvitations.CreateAccountAsync"/>).</summary>
+    internal const int MaxDisplayNameLength = 128;
+
     /// <summary>Creates a user with a new version 7 id.</summary>
     public ApplicationUser() => Id = Guid.CreateVersion7();
 
