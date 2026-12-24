@@ -42,15 +42,10 @@ iskelet üreten **şablon** (`BMD.NovaCore.Templates`). Paketler NovaCore'un sor
 ### Kurulum
 
 ```bash
-# 1) Yalnız 0.2.0 şablonu için, bir kez: o şablon nuget.org'a çıkmadı, GitHub Packages'tadır ve ürettiği nuget.config
-#    BMD.NovaCore.*'ı oradan, read:packages yetkili bir classic token'la ister (DECISIONS D-050, D-108). Kaynağın adı
-#    novacore olmalı. Sonraki sürümlerin şablonu nuget.org'dadır; bu adım ve token gerekmez.
-dotnet nuget add source https://nuget.pkg.github.com/alimuhammedak/index.json -n novacore -u <github-kullanıcısı> -p <token>
+# 1) Şablon paketi (nuget.org, token'sız)
+dotnet new install BMD.NovaCore.Templates::0.2.1
 
-# 2) Şablon paketi
-dotnet new install BMD.NovaCore.Templates::0.2.0
-
-# 3) Proje
+# 2) Proje
 dotnet new novacore -n SiparisServisi                    # kimlik sağlayıcı host'un içinde (--auth BuiltIn), SQL Server (--db SqlServer)
 dotnet new novacore -n SiparisServisi --auth External    # harici sağlayıcı (Entra ID, Keycloak): yalnızca token doğrulanır
 dotnet new novacore -n SiparisServisi --db PostgreSql    # PostgreSQL
@@ -58,12 +53,11 @@ dotnet new novacore -n SiparisServisi --multitenancy     # birçok kuruma satıl
 cd SiparisServisi && dotnet build && dotnet test         # veritabanı sunucusu gerekmez: testler SQLite kullanır
 ```
 
-- Linux ve macOS'ta token'ı saklamak için `--store-password-in-clear-text` gerekir; Windows'ta şifreli saklanır.
+- 0.2.0 ve öncesinin şablonu yalnız GitHub Packages'tadır ve bir token ister (DECISIONS D-050, D-108); 0.2.1'den
+  itibaren şablon da nuget.org'dadır.
 - **Paket ID'leri `BMD.NovaCore.*`, içlerindeki assembly ve namespace'ler `NovaCore.*`'dır** (`BMD.NovaCore.AspNetCore` →
   `using NovaCore.AspNetCore;`). nuget.org'da başka sahiplerin `NovaCore.*` paketleri var; üretilen `nuget.config`
-  `BMD.NovaCore.*`'ı yalnızca bu feed'e eşler (package source mapping), başka bir kaynak bu adlarla paket veremez.
-- Feed kaynağı kullanıcı düzeyinde eklendiği için, kendi `nuget.config`'i olmayan başka bir merkezi paket yönetimli
-  projede NU1507 uyarısı görülebilir. NovaCore projeleri kaynaklarını `<clear/>` ile kendileri tanımlar.
+  her paketi yalnızca nuget.org'dan alır. Sonradan eklenen bir kaynak kendi `packageSourceMapping` kaydını ister.
 - `--auth BuiltIn`: `NovaCore.Identity.OpenIddict` host'ta çalışır, Development'ta `Jwt:Authority` host'un kendisidir
   (https profili). Scalar (`/scalar/v1`) Authorization Code + PKCE ile giriş yapar.
 - `--auth External`: kimlik sağlayıcı yoktur. `Jwt:Authority`'ye sağlayıcının issuer adresini yazın ve o sağlayıcının
@@ -1286,14 +1280,14 @@ MTP moduna alır. Çözüm `--solution` ile verilir, xUnit'in kendi seçenekleri
    (BuildingBlocks kaynağı, plan belgeleri, `.claude/`, `release.yml`, PublicAPI dosyaları) şablona girmez. Kurulum ve
    kullanım: [Yeni Proje (Tüketici Rehberi)](#yeni-proje-tüketici-rehberi).
    ```bash
-   dotnet new install BMD.NovaCore.Templates::0.2.0
+   dotnet new install BMD.NovaCore.Templates::0.2.1
    dotnet new novacore -n YeniProje --auth BuiltIn   # ya da External: yalnızca Jwt:Authority, kimlik sağlayıcı yok
    ```
 2. **Lokal/özel NuGet paketi (BuildingBlocks için):** yalnızca stabil çekirdeği versiyonlu paketleyip
    bir bug fix'i tüm projelere yayın.
    ```bash
-   dotnet pack NovaCore.slnx -c Release -o ./artifacts                               # 0.2.0
-   dotnet pack NovaCore.slnx -c Release -o ./artifacts --version-suffix preview.1    # 0.2.0-preview.1
+   dotnet pack NovaCore.slnx -c Release -o ./artifacts                               # 0.2.1
+   dotnet pack NovaCore.slnx -c Release -o ./artifacts --version-suffix preview.1    # 0.2.1-preview.1
    # artifacts/ klasörünü lokal feed olarak ekleyin, sonra: dotnet add package BMD.NovaCore.AspNetCore (ve ihtiyaca göre diğerleri)
    ```
    - Sekiz kütüphane paketi ve şablon paketi üretilir: çekirdek `BMD.NovaCore.Abstractions`, `BMD.NovaCore.AspNetCore`,

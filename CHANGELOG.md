@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-24
+
 ### Changed
 
 - The packages are published to nuget.org, so installing them needs no token. 0.2.0's library packages go there
@@ -14,9 +16,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   New releases are no longer pushed to GitHub Packages.
 - Template: the generated `nuget.config` has nuget.org as its only source, and the generated CI needs no
   `NOVACORE_PACKAGES_TOKEN` secret.
+- Repository: package validation downloads its baseline from nuget.org, so its CI job needs no token and also runs for
+  Dependabot and forks.
 
 ### Security
 
+- OpenIddict 7.8.0 → 7.10.1 (GHSA-46m5-h4wg-43f6, GHSA-7rcv-637m-gmc3, both medium): two races let a token stay usable
+  while its chain was being revoked. **Behaviour change:** reusing a redeemed authorization code, or a redeemed refresh
+  token after the 30-second leeway, now revokes the authorization as well as its tokens, so the client has to start a
+  new authorization flow. Of two overlapping refreshes with the same token, one can get `invalid_grant`; within the
+  leeway the session goes on, so a client should not refresh in parallel. No migration is needed.
 - The December .NET servicing release: Microsoft packages 10.0.15 → 10.0.16 (CVE-2026-128145, CVE-2026-133289, both
   high, denial of service), the SDK 10.0.404 → 10.0.405, the template's too. `BMD.NovaCore.AspNetCore` references
   `Microsoft.Bcl.Cryptography` 10.0.16 directly: JwtBearer's `Microsoft.IdentityModel.Tokens` still depends on 10.0.2.
