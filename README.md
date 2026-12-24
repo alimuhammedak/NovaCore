@@ -987,7 +987,9 @@ Tasarım OWASP cheat sheet'lerine, RFC 9700 (OAuth 2.0 Security BCP) ve Microsof
   server gibi doğrular), **15 dk**; `sub`, `name`, `email`, `role` claim'leri, **izinler token'a girmez**. Issuer =
   `Jwt:Authority`, `aud` = `Jwt:Audience`.
 - **Refresh:** 7 gün, her kullanımda döner (rolling). Kullanılmış bir refresh token OpenIddict'in 30 sn'lik payından
-  sonra yeniden gelirse **o authorization'ın bütün token'ları iptal edilir** (hırsızlık tespiti). Her refresh'te hesap
+  sonra yeniden gelirse **o authorization ve bütün token'ları iptal edilir** (hırsızlık tespiti); istemci
+  `invalid_grant` alır ve `/connect/authorize`'dan yeni bir akış başlatır. Aynı token'la üst üste binen iki yenilemeden
+  biri de `invalid_grant` alabilir, oturum sürer: istemci yenilemelerini sıraya koymalıdır. Her refresh'te hesap
   yeniden denetlenir: silinmiş, girişi engellenmiş ya da kilitli kullanıcı yeni token alamaz.
 - **Temizlik:** açılışta ve saatte bir, 14 günden eski ve artık kullanılamayan kayıtlar silinir (OpenIddict'in
   `PruneAsync`'i, OpenIddict.Quartz'ın varsayılanları; yeni paket yok): süresi dolmuş, iptal edilmiş ya da kullanılmış
@@ -1260,7 +1262,7 @@ MTP moduna alır. Çözüm `--solution` ile verilir, xUnit'in kendi seçenekleri
   404 döndürür.
   Rezervasyonun teslimi ise düşer ve güncel stokla yeniden denenir.
 - **Kimlik sağlayıcı:** eklenti, yalnızca çekirdek + eklentiden kurulan bir host'ta (`IdentityServer/`) uçtan uca test
-  edilir: Authorization Code + PKCE, refresh **rotation** ve **reuse** (zincir iptali), client credentials, sertleştirmeler,
+  edilir: Authorization Code + PKCE, refresh **rotation** ve **reuse** (zincir ve authorization iptali), client credentials, sertleştirmeler,
   2FA, oturum uçları, admin API'si. `IdentityServerWiringTests` aynı akışı Api host'unun kendisinde dener.
 - **Architecture:** modül sınırlarını zorlar (modüller birbirine yalnızca `*.Contracts` üzerinden bağlı), çekirdek paketlerin
   yalnızca Microsoft paketlerine bağlı olduğunu ve paketler arası bağımlılık yönünü doğrular (`NovaCore.Abstractions`

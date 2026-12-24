@@ -28,7 +28,7 @@ public sealed class TokenPruningTests(TokenPruningTests.Fixture fixture) : IClas
     [Fact]
     public async Task An_hourly_pass_deletes_what_nobody_can_use_and_keeps_the_rest()
     {
-        // OpenIddict compares the expiration with the database's clock, which is the real one (RESEARCH R-088).
+        // The fake clock, which OpenIddict compares the expiration with too (RESEARCH R-165), starts at the real time.
         var now = TimeProvider.System.GetUtcNow();
         var old = now - TimeSpan.FromDays(30);
 

@@ -15,10 +15,11 @@ namespace NovaCore.Identity.OpenIddict;
 /// <remarks>
 /// <list type="bullet">
 /// <item>The interval and the lifespan are OpenIddict.Quartz's defaults (docs/plan/RESEARCH.md R-088). The lifespan is
-/// longer than a refresh token's 7 days, so a redeemed refresh token is still found when it is reused (chain revocation).
+/// longer than a refresh token's 7 days, so a redeemed refresh token is still found when it is reused (which revokes its
+/// chain and its authorization).
 /// They are constants: no consumer needs them configurable yet (Y-19).</item>
-/// <item>The threshold comes from <see cref="TimeProvider"/>; OpenIddict compares the expiration with the database's
-/// clock.</item>
+/// <item>The threshold comes from <see cref="TimeProvider"/>, and so does the time OpenIddict compares the expiration
+/// with.</item>
 /// <item>Several hosts over one store may prune at the same time: deleting the same rows twice is harmless.</item>
 /// </list>
 /// </remarks>
