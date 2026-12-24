@@ -107,9 +107,15 @@ public sealed class AccountInvitations
         var link = QueryHelpers.AddQueryString(
             new Uri(new Uri(_jwt.Authority.TrimEnd('/') + "/"), _signIn.InvitationPath.TrimStart('/')).AbsoluteUri, "token", token);
         // Queued, not sent here, like every email of the provider (EmailQueue).
-        _emails.Enqueue(user.Email!, "You're invited",
-            $"You have been invited to an account. <a href=\"{HtmlEncoder.Default.Encode(link)}\">Accept the invitation</a>. "
-            + $"The link works once, for {Lifetime.TotalDays:0} days. If you didn't expect it, ignore this email.");
+        _emails.Enqueue(new AccountEmail
+        {
+            Kind = AccountEmailKind.Invitation,
+            ToEmail = user.Email!,
+            Subject = "You're invited",
+            HtmlBody = $"You have been invited to an account. <a href=\"{HtmlEncoder.Default.Encode(link)}\">Accept the invitation</a>. "
+                + $"The link works once, for {Lifetime.TotalDays:0} days. If you didn't expect it, ignore this email.",
+            Link = link
+        });
         // The audit names who invited, the signed-in caller of the endpoint that called this (none outside a request).
         _audit.InvitationCreated(user.Id, _currentUser.UserId);
         return Result.Success(user.Id);

@@ -175,10 +175,16 @@ internal static class AccountEndpoints
 
         var link = EmailLinks.Create(jwt, PasswordResetPage.ResetPath, existing.Id, await users.GeneratePasswordResetTokenAsync(existing));
         // Queued, not sent here, like every email of the provider (EmailQueue).
-        emails.Enqueue(existing.Email!, "Set your password",
-            "This address was registered again before anyone confirmed it, so no password chosen at registration works. "
-            + $"If you are registering, set your password here; it also confirms the address: <a href=\"{HtmlEncoder.Default.Encode(link)}\">Set your password</a>. "
-            + "If you didn't register, ignore this email.");
+        emails.Enqueue(new AccountEmail
+        {
+            Kind = AccountEmailKind.PasswordSetup,
+            ToEmail = existing.Email!,
+            Subject = "Set your password",
+            HtmlBody = "This address was registered again before anyone confirmed it, so no password chosen at registration works. "
+                + $"If you are registering, set your password here; it also confirms the address: <a href=\"{HtmlEncoder.Default.Encode(link)}\">Set your password</a>. "
+                + "If you didn't register, ignore this email.",
+            Link = link
+        });
         audit.RegistrationRepeated(existing.Id);
         return TypedResults.Ok(GenericAccepted);
     }
@@ -210,8 +216,14 @@ internal static class AccountEndpoints
         var link = EmailLinks.Create(jwt, ConfirmEmailPath, user.Id, await users.GenerateEmailConfirmationTokenAsync(user));
 
         // Queued, not sent here: the answer mustn't wait for the mail server, or its timing would reveal the account.
-        emails.Enqueue(user.Email!, "Confirm your account",
-            $"Welcome! Confirm your email address: <a href=\"{link}\">Confirm</a>");
+        emails.Enqueue(new AccountEmail
+        {
+            Kind = AccountEmailKind.EmailConfirmation,
+            ToEmail = user.Email!,
+            Subject = "Confirm your account",
+            HtmlBody = $"Welcome! Confirm your email address: <a href=\"{link}\">Confirm</a>",
+            Link = link
+        });
     }
 
     internal sealed record MeResponse(

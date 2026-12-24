@@ -19,7 +19,7 @@ namespace NovaCore.Identity.OpenIddict;
 /// email and reveal accounts again. The email that doesn't fit is dropped and logged; the user asks for it again.</item>
 /// <item>The queue lives in memory: an email still in it when the process stops is lost, and the user asks for the link
 /// again. A failed send is logged and the next email goes on.</item>
-/// <item>Neither the address nor the body, which holds a credential link, reaches the log.</item>
+/// <item>Neither the address nor the body, link or code, which are credentials, reaches the log.</item>
 /// </list>
 /// </remarks>
 internal sealed partial class EmailQueue(IServiceScopeFactory scopeFactory, ILogger<EmailQueue> logger) : BackgroundService
@@ -28,14 +28,14 @@ internal sealed partial class EmailQueue(IServiceScopeFactory scopeFactory, ILog
     // stuck.
     private const int Capacity = 1000;
 
-    private readonly Channel<QueuedEmail> _emails = Channel.CreateBounded<QueuedEmail>(
+    private readonly Channel<AccountEmail> _emails = Channel.CreateBounded<AccountEmail>(
         new BoundedChannelOptions(Capacity) { FullMode = BoundedChannelFullMode.Wait, SingleReader = true });
 
     /// <summary>Queues an email without waiting; a full queue drops it and logs that.</summary>
-    public void Enqueue(string toEmail, string subject, string htmlBody)
+    public void Enqueue(AccountEmail email)
     {
-        if (!_emails.Writer.TryWrite(new QueuedEmail(toEmail, subject, htmlBody)))
-            LogQueueFull(subject);
+        if (!_emails.Writer.TryWrite(email))
+            LogQueueFull(email.Subject);
     }
 
     /// <inheritdoc />
@@ -45,14 +45,13 @@ internal sealed partial class EmailQueue(IServiceScopeFactory scopeFactory, ILog
             await SendAsync(email, stoppingToken);
     }
 
-    private async Task SendAsync(QueuedEmail email, CancellationToken cancellationToken)
+    private async Task SendAsync(AccountEmail email, CancellationToken cancellationToken)
     {
         try
         {
             // A scope per email: the host's sender may be scoped.
             await using var scope = scopeFactory.CreateAsyncScope();
-            await scope.ServiceProvider.GetRequiredService<IEmailSender>()
-                .SendAsync(email.ToEmail, email.Subject, email.HtmlBody, cancellationToken);
+            await scope.ServiceProvider.GetRequiredService<IEmailSender>().SendAsync(email, cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
@@ -61,8 +60,6 @@ internal sealed partial class EmailQueue(IServiceScopeFactory scopeFactory, ILog
             LogSendFailed(exception, email.Subject);
         }
     }
-
-    private sealed record QueuedEmail(string ToEmail, string Subject, string HtmlBody);
 
     [LoggerMessage(EventId = 32, Level = LogLevel.Error, Message = "Sending an email failed: {Subject}")]
     private partial void LogSendFailed(Exception exception, string subject);

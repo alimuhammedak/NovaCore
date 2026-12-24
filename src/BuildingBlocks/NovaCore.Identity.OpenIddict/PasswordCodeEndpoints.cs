@@ -66,10 +66,16 @@ internal static class PasswordCodeEndpoints
                 return TypedResults.Accepted((string?)null, CodeSent);
 
             // Queued, not sent here: the answer mustn't wait for the mail server, or its timing would reveal the account.
-            emails.Enqueue(user.Email!, "Your password reset code",
-                $"Your code to reset your password: <strong>{code}</strong>. It works once, for "
-                + $"{PasswordResetCodes.Lifetime.TotalMinutes:0} minutes. If you didn't ask for it, ignore this email; your "
-                + "password stays the same.");
+            emails.Enqueue(new AccountEmail
+            {
+                Kind = AccountEmailKind.PasswordResetCode,
+                ToEmail = user.Email!,
+                Subject = "Your password reset code",
+                HtmlBody = $"Your code to reset your password: <strong>{code}</strong>. It works once, for "
+                    + $"{PasswordResetCodes.Lifetime.TotalMinutes:0} minutes. If you didn't ask for it, ignore this email; your "
+                    + "password stays the same.",
+                Code = code
+            });
             audit.PasswordResetRequested(user.Id);
         }
         else

@@ -1,2 +1,24 @@
 #nullable enable
 NovaCore.Identity.OpenIddict.AccountInvitations.CreateAccountAsync(string! email, string? displayName, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<NovaCore.Abstractions.Results.Result<System.Guid>!>!
+NovaCore.Identity.OpenIddict.AccountEmail
+NovaCore.Identity.OpenIddict.AccountEmail.AccountEmail() -> void
+NovaCore.Identity.OpenIddict.AccountEmail.Code.get -> string?
+NovaCore.Identity.OpenIddict.AccountEmail.Code.init -> void
+NovaCore.Identity.OpenIddict.AccountEmail.HtmlBody.get -> string!
+NovaCore.Identity.OpenIddict.AccountEmail.HtmlBody.init -> void
+NovaCore.Identity.OpenIddict.AccountEmail.Kind.get -> NovaCore.Identity.OpenIddict.AccountEmailKind
+NovaCore.Identity.OpenIddict.AccountEmail.Kind.init -> void
+NovaCore.Identity.OpenIddict.AccountEmail.Link.get -> string?
+NovaCore.Identity.OpenIddict.AccountEmail.Link.init -> void
+NovaCore.Identity.OpenIddict.AccountEmail.Subject.get -> string!
+NovaCore.Identity.OpenIddict.AccountEmail.Subject.init -> void
+NovaCore.Identity.OpenIddict.AccountEmail.ToEmail.get -> string!
+NovaCore.Identity.OpenIddict.AccountEmail.ToEmail.init -> void
+NovaCore.Identity.OpenIddict.AccountEmailKind
+NovaCore.Identity.OpenIddict.AccountEmailKind.EmailConfirmation = 0 -> NovaCore.Identity.OpenIddict.AccountEmailKind
+NovaCore.Identity.OpenIddict.AccountEmailKind.Invitation = 4 -> NovaCore.Identity.OpenIddict.AccountEmailKind
+NovaCore.Identity.OpenIddict.AccountEmailKind.PasswordResetCode = 3 -> NovaCore.Identity.OpenIddict.AccountEmailKind
+NovaCore.Identity.OpenIddict.AccountEmailKind.PasswordResetLink = 2 -> NovaCore.Identity.OpenIddict.AccountEmailKind
+NovaCore.Identity.OpenIddict.AccountEmailKind.PasswordSetup = 1 -> NovaCore.Identity.OpenIddict.AccountEmailKind
+NovaCore.Identity.OpenIddict.IEmailSender.SendAsync(NovaCore.Identity.OpenIddict.AccountEmail! email, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+override NovaCore.Identity.OpenIddict.AccountEmail.ToString() -> string!

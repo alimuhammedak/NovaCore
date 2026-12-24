@@ -19,6 +19,23 @@ public interface IEmailSender
     /// <param name="cancellationToken">Cancels the send.</param>
     /// <returns>A task that completes when the email is handed over.</returns>
     Task SendAsync(string toEmail, string subject, string htmlBody, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Sends one of the provider's emails. This is the member the provider calls; by default it passes the provider's
+    /// own text to <see cref="SendAsync(string, string, string, CancellationToken)"/>. Implement it to write the email in
+    /// the project's words from <see cref="AccountEmail.Kind"/> and <see cref="AccountEmail.Link"/> or
+    /// <see cref="AccountEmail.Code"/>. A sender that wraps another one implements both, or the wrapped one only gets
+    /// the text.
+    /// </summary>
+    /// <param name="email">The email. Its link, code and body are credentials: don't log them.</param>
+    /// <param name="cancellationToken">Cancels the send.</param>
+    /// <returns>A task that completes when the email is handed over.</returns>
+    Task SendAsync(AccountEmail email, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(email);
+
+        return SendAsync(email.ToEmail, email.Subject, email.HtmlBody, cancellationToken);
+    }
 }
 
 /// <summary>

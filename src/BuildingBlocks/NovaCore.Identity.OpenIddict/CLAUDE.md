@@ -72,6 +72,11 @@ over, plus the provider's own. Design sources: OWASP Authentication / Password S
   (F6b.6a, R-105, ASVS 6.3.8). A queued email is lost if the process stops; a failed send is logged without the address
   or the body. A full queue never makes the request wait (that would reveal the account again): the email is dropped
   and logged (D-055 (1)). Send new emails the same way, never by awaiting `IEmailSender` in a handler.
+  **The email is typed** (D-111 (3)): the queue carries an `AccountEmail` (kind, address, subject, HTML, and the link or
+  the code on its own) and calls `IEmailSender.SendAsync(AccountEmail, CancellationToken)`, whose default body falls back
+  to the text-only member, so a sender written before it gets the same email. A new email gets its own
+  `AccountEmailKind` (appended; the values are public API) and sets `Link` or `Code`. `AccountEmail` stays a class whose
+  `ToString` prints the kind only: a record's would print the credentials.
   **A limit per recipient** (S-6, R-157): the anonymous endpoints that email an address (register, resend, the reset
   link form, `/password/forgot`) first call `EmailRecipientLimit.TryAcquire(users.NormalizeEmail(email), out retryAfter)`,
   before the account lookup and any side effect, and answer `EmailRecipientLimit.TooManyEmails(context, retryAfter)` (429,

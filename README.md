@@ -1057,6 +1057,13 @@ Keycloak kullanıcıları için bir `IPermissionResolver` kaydeder.
   hatası loglanır, istek etkilenmez. Kuyruk doluysa (1000, posta sunucusu takıldığında) istek beklemez: e-posta düşer
   ve loglanır. `change-password`'da yanlış mevcut parola da lockout sayacını artırır; kilitli
   hesapta parola değişmez.
+- **Kendi metninle e-posta:** `IEmailSender`'ın `SendAsync(AccountEmail, CancellationToken)` üyesini uygula. `AccountEmail`
+  türü (`AccountEmailKind`: `EmailConfirmation`, `PasswordSetup`, `PasswordResetLink`, `PasswordResetCode`, `Invitation`),
+  alıcıyı, hazır İngilizce konu ve HTML'i, ayrıca linki (`Link`, düz URL: HTML'e yazarken encode et) ya da kodu (`Code`)
+  ayrı verir; konu karşılaştırmak ya da HTML'den link ayıklamak gerekmez. Yalnız eski
+  `SendAsync(toEmail, subject, htmlBody, ...)` üyesini uygulayan gönderici aynı e-postayı almaya devam eder. Başka bir
+  göndericiyi saran gönderici iki üyeyi de uygular. `ToString()` yalnız türü yazar; link, kod ve gövde kimlik bilgisidir,
+  loglama.
 - **E-posta onayı** zorunlu (dev'de link loglanır; link `Jwt:Authority`'den üretilir, Host başlığından değil),
   **TOTP 2FA** (authenticator app). Her authenticator kodu bir kez geçer (ASVS 6.5.1): 2FA'yı açan kod girişte
   kullanılamaz, aynı kodla yarışan iki istekten biri girer. 2FA adımı `/2fa/enable`'ın verdiği 10 kurtarma kodundan
