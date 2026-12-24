@@ -16,7 +16,8 @@ public enum TenantStatus
     Closed = 2,
 
     /// <summary>
-    /// Being deleted (<see cref="TenantDirectory.DeleteAsync"/>): out of reach, and no longer reopened, suspended or closed.
+    /// Being deleted (<see cref="TenantDirectory.DeleteAsync"/>): out of reach, and no longer reopened, suspended,
+    /// closed or renamed.
     /// A deletion that failed half way leaves it here; repeating the deletion finishes it.
     /// </summary>
     Deleting = 3

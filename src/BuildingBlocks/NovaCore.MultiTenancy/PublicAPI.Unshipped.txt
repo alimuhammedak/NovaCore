@@ -1,1 +1,36 @@
 #nullable enable
+NovaCore.MultiTenancy.TenantDirectory.MembersAsync(System.Guid tenantId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<NovaCore.Abstractions.Results.Result<System.Collections.Generic.IReadOnlyList<NovaCore.MultiTenancy.TenantMember!>!>!>!
+NovaCore.MultiTenancy.TenantDirectory.MembershipsOfAsync(string! subject, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<NovaCore.MultiTenancy.TenantMembershipDetails!>!>!
+NovaCore.MultiTenancy.TenantDirectory.RenameAsync(System.Guid tenantId, string! name, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<NovaCore.Abstractions.Results.Result!>!
+NovaCore.MultiTenancy.TenantMember
+NovaCore.MultiTenancy.TenantMember.<Clone>$() -> NovaCore.MultiTenancy.TenantMember!
+NovaCore.MultiTenancy.TenantMember.Deconstruct(out string! Subject, out System.Collections.Generic.IReadOnlyList<string!>! Roles) -> void
+NovaCore.MultiTenancy.TenantMember.Equals(NovaCore.MultiTenancy.TenantMember? other) -> bool
+NovaCore.MultiTenancy.TenantMember.Roles.get -> System.Collections.Generic.IReadOnlyList<string!>!
+NovaCore.MultiTenancy.TenantMember.Roles.init -> void
+NovaCore.MultiTenancy.TenantMember.Subject.get -> string!
+NovaCore.MultiTenancy.TenantMember.Subject.init -> void
+NovaCore.MultiTenancy.TenantMember.TenantMember(string! Subject, System.Collections.Generic.IReadOnlyList<string!>! Roles) -> void
+NovaCore.MultiTenancy.TenantMembershipDetails
+NovaCore.MultiTenancy.TenantMembershipDetails.<Clone>$() -> NovaCore.MultiTenancy.TenantMembershipDetails!
+NovaCore.MultiTenancy.TenantMembershipDetails.Deconstruct(out System.Guid TenantId, out string! Name, out NovaCore.MultiTenancy.TenantStatus Status, out System.Collections.Generic.IReadOnlyList<string!>! Roles) -> void
+NovaCore.MultiTenancy.TenantMembershipDetails.Equals(NovaCore.MultiTenancy.TenantMembershipDetails? other) -> bool
+NovaCore.MultiTenancy.TenantMembershipDetails.Name.get -> string!
+NovaCore.MultiTenancy.TenantMembershipDetails.Name.init -> void
+NovaCore.MultiTenancy.TenantMembershipDetails.Roles.get -> System.Collections.Generic.IReadOnlyList<string!>!
+NovaCore.MultiTenancy.TenantMembershipDetails.Roles.init -> void
+NovaCore.MultiTenancy.TenantMembershipDetails.Status.get -> NovaCore.MultiTenancy.TenantStatus
+NovaCore.MultiTenancy.TenantMembershipDetails.Status.init -> void
+NovaCore.MultiTenancy.TenantMembershipDetails.TenantId.get -> System.Guid
+NovaCore.MultiTenancy.TenantMembershipDetails.TenantId.init -> void
+NovaCore.MultiTenancy.TenantMembershipDetails.TenantMembershipDetails(System.Guid TenantId, string! Name, NovaCore.MultiTenancy.TenantStatus Status, System.Collections.Generic.IReadOnlyList<string!>! Roles) -> void
+override NovaCore.MultiTenancy.TenantMember.Equals(object? obj) -> bool
+override NovaCore.MultiTenancy.TenantMember.GetHashCode() -> int
+override NovaCore.MultiTenancy.TenantMember.ToString() -> string!
+override NovaCore.MultiTenancy.TenantMembershipDetails.Equals(object? obj) -> bool
+override NovaCore.MultiTenancy.TenantMembershipDetails.GetHashCode() -> int
+override NovaCore.MultiTenancy.TenantMembershipDetails.ToString() -> string!
+static NovaCore.MultiTenancy.TenantMember.operator !=(NovaCore.MultiTenancy.TenantMember? left, NovaCore.MultiTenancy.TenantMember? right) -> bool
+static NovaCore.MultiTenancy.TenantMember.operator ==(NovaCore.MultiTenancy.TenantMember? left, NovaCore.MultiTenancy.TenantMember? right) -> bool
+static NovaCore.MultiTenancy.TenantMembershipDetails.operator !=(NovaCore.MultiTenancy.TenantMembershipDetails? left, NovaCore.MultiTenancy.TenantMembershipDetails? right) -> bool
+static NovaCore.MultiTenancy.TenantMembershipDetails.operator ==(NovaCore.MultiTenancy.TenantMembershipDetails? left, NovaCore.MultiTenancy.TenantMembershipDetails? right) -> bool

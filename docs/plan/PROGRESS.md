@@ -74,6 +74,11 @@ Biçim: `- [x] F0.3 (abc1234): not`. Not en çok iki satırdır: ne yapıldı, k
 
 Biten fazların adımları: [PROGRESS-ARSIV.md](PROGRESS-ARSIV.md#adımlar).
 
+### Faz 11
+
+- [x] F11.1: `TenantDirectory.MembersAsync`, `MembershipsOfAsync`, `RenameAsync`; kapalı kurum yeniden adlandırılır, silinen adlandırılmaz.
+  Testler yazıldı, koşulmadı (D-110 (5)): `SqliteTenancyTests`, `SqlServerTenancyTests`, `PostgreSqlTenancyTests`.
+
 ## Açık sorular (Q)
 
 Yalnız cevabı beklenen sorular. Cevaplanan soru cevabıyla birlikte arşivin "Cevaplanmış sorular" bölümüne taşınır; kalıcı sonucu DECISIONS'a D-kaydı olarak yazılır. Sıradaki ID: **Q-64**. Q-40 sürüyor: izlenmeyen `.agents/`, `.codex/`, `AGENTS.md` dosyalarına dokunulmaz.

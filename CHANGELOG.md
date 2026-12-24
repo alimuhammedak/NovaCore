@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Multi-tenancy: `TenantDirectory.MembersAsync(tenant)` lists a tenant's members with their roles (`tenant.not_found` for
+  an unknown one), `MembershipsOfAsync(subject)` every membership of a person with the tenant's `TenantStatus`, suspended
+  and closed tenants included (`TenantsOfAsync` still returns active ones only; a rule such as "belongs to no other
+  tenant" needs the new one), and `RenameAsync(tenant, name)` changes a tenant's name under the rules of `CreateAsync`
+  (`tenant.deleting` once its deletion has started). New records `TenantMember` and `TenantMembershipDetails`. They check
+  no permission: the calling endpoint does. No migration.
+
 ## [0.2.1] - 2026-12-24
 
 ### Changed

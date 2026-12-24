@@ -71,8 +71,11 @@ without it: the add-on finds no assembly itself, Y-20), `NovaCore.Scalar`
 (`MapCoreScalar`), `NovaCore.Identity.OpenIddict` (`AddCoreIdentityServer`: an OpenID Connect provider on ASP.NET Core
 Identity + OpenIddict, D-026), `NovaCore.MultiTenancy` (`AddCoreMultiTenancy`: tenants, memberships, their roles and the
 life cycle, with no third-party library; it uses AspNetCore for the tenant resolution and EntityFrameworkCore for
-`TenantData`, which deletes a closed tenant's rows from every module context). A new third-party integration becomes a
-new add-on, not a dependency of the core.
+`TenantData`, which deletes a closed tenant's rows from every module context). `TenantDirectory` checks no permission and
+ignores the scope's tenant, so every query in it names its tenant or subject; `TenantsOfAsync` answers for active tenants
+only, `MembershipsOfAsync` for every status (a rule about the person asks that one). No HTTP endpoint (D-076 (10)). A
+method that changes what a member may do drops the permission cache; `RenameAsync` doesn't, since no cache holds the name.
+A new third-party integration becomes a new add-on, not a dependency of the core.
 
 `NovaCore.Identity.OpenIddict` owns `IdentityServerDbContext` but no migrations: it doesn't reference
 NovaCore.EntityFrameworkCore, so the host registers the context with `AddModuleDbContext` (its database, provider and

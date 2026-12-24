@@ -236,7 +236,7 @@ context.Request.Headers["X-Tenant"])` (alan adı ya da sorgu dizesi de olur; Gui
 kurumu yoktur: kurum varlıkları okunmaz ve yazılamaz, `RequireTenant()` 403 döner (anonim istek 401); var olmayan kurum
 da aynı 403'ü alır. Karar izinlerle aynı önbellek girdisindedir (anahtar `sub` + security stamp + istenen kurum,
 `Cache:PermissionExpiration`). Kurum seçici için `TenantDirectory.TenantsOfAsync(sub)` çağıranın açık kurumlarını ve
-oradaki rollerini verir. Modül eklentiye bağlanmaz: `ITenantEntity` Abstractions'ta, `RequireTenant()` AspNetCore'da.
+oradaki rollerini verir (askıdaki ve kapalılar için `MembershipsOfAsync`, aşağıda). Modül eklentiye bağlanmaz: `ITenantEntity` Abstractions'ta, `RequireTenant()` AspNetCore'da.
 
 ```csharp
 var group = endpoints.MapGroup("/api/v1/tenants/{tenant:guid}/todos").RequireTenant();   // her uç ayrıca RequirePermission
@@ -250,6 +250,18 @@ izinleri isteğin çağırdığı her uçta geçerlidir; bu yüzden bir kurum ro
 platformunkileri (`identity:*`) asla; `identity:` önekli bir izin listelenirse uygulama açılmaz. Şablonun BuiltIn + `--multitenancy` bileşiminde `Identity:Seed:UserPermissions`
 aynı nedenle boştur: platform rolünün izni her kurumda geçerli olurdu. Bir üyelik değişikliği bu sunucuda sonraki istekte
 etkilidir, başka sunucunun belleğinde en geç `Cache:PermissionExpiration` sonra.
+
+**Üye listesi, kişinin kurumları ve kurum adı.** Üçü de yetki denetlemez ve kapsamın kurumuna bakmaz: verilen kurumla ya
+da kişiyle çalışır, kimin sorabileceğini çağıran uç denetler.
+
+- `MembersAsync(tenant)`: bir kurumun bütün üyeleri, `sub` ve rolleriyle, kurum hangi durumda olursa olsun. Üyesi olmayan
+  kurum boş liste, var olmayan kurum `tenant.not_found` döner. Ad ve e-posta yoktur: eklenti kimlik sağlayıcıyı tanımaz.
+- `MembershipsOfAsync(sub)`: kişinin bütün üyelikleri, kurumun adı ve durumuyla (`TenantStatus`). "Bu kişi başka kuruma
+  bağlı değil" gibi bir güvenlik kuralı bunu sorar: `TenantsOfAsync` yalnız açık kurumları verir, askıdaki ya da kapalı
+  bir kurum ise yeniden açılabilir.
+- `RenameAsync(tenant, name)`: ad kuralları `CreateAsync`'inkiyle aynıdır (boş olamaz, en çok 200 karakter; uymayan ad
+  `ArgumentException` atar). Açık, askıdaki ve kapalı kurumun adı değişir, durumu ve saklama süresi değişmez; silinen
+  kurumda `tenant.deleting`. Adı hiçbir önbellek tutmaz, yeni ad sonraki okumada görünür.
 
 **İzolasyon.** Kurumun bir varlığı `ITenantEntity` uygular (`public Guid TenantId { get; set; }`, kalıtımda kök tipte;
 yeni varlıkta boş bırakılır). Başka bir şey gerekmez, `AddModuleDbContext` her modül context'ine şunları ekler:
@@ -288,7 +300,7 @@ satırı o kapsamda kaydedilemez.
 handler'ları kurumsuz çalışır (kurum satırları görünmez). Span'ler `AddCoreObservability`'nin dinlediği
 `NovaCore.EntityFrameworkCore` kaynağındadır.
 
-**Yaşam döngüsü ve silme** (`TenantDirectory`; her değişiklik kurumun önbellekteki kararlarını düşürür):
+**Yaşam döngüsü ve silme** (`TenantDirectory`; her durum değişikliği kurumun önbellekteki kararlarını düşürür):
 
 | Durum | Ne olur | Geçiş |
 |---|---|---|

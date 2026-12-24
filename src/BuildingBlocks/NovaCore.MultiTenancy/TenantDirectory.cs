@@ -14,6 +14,11 @@ namespace NovaCore.MultiTenancy;
 /// the cached decisions (<see cref="PermissionCacheExtensions"/>); another server's memory keeps its own until
 /// <c>Cache:PermissionExpiration</c> passes. Resolve it from DI (scoped; <c>AddCoreMultiTenancy</c>).
 /// </summary>
+/// <remarks>
+/// It checks no permission and ignores the scope's tenant: every method works on the tenant or the subject it is given,
+/// in a scope of any tenant or of none. The caller authorizes the request first, and passes the request's own tenant or
+/// subject where that is all the request may see.
+/// </remarks>
 public sealed class TenantDirectory
 {
     private readonly MultiTenancyDbContext store;
@@ -43,8 +48,7 @@ public sealed class TenantDirectory
     /// <returns>The new tenant's id.</returns>
     public async Task<Guid> CreateAsync(string name, CancellationToken cancellationToken)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(name.Length, Tenant.MaxNameLength, nameof(name));
+        CheckName(name);
 
         var tenant = new Tenant
         {
@@ -56,6 +60,33 @@ public sealed class TenantDirectory
         store.Tenants.Add(tenant);
         await store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return tenant.Id;
+    }
+
+    /// <summary>
+    /// Changes a tenant's name, under the rules of <see cref="CreateAsync"/>. An active, suspended or closed tenant is
+    /// renamed; its status and a closed tenant's retention stay as they are. The next read shows the new name: nothing
+    /// caches it. The caller checks that the request may rename the tenant.
+    /// </summary>
+    /// <param name="tenantId">The tenant.</param>
+    /// <param name="name">The new name, at most 200 characters. Names aren't unique.</param>
+    /// <param name="cancellationToken">Cancels the save.</param>
+    /// <returns>Success (also when it already has the name), <c>tenant.not_found</c>, or <c>tenant.deleting</c>.</returns>
+    public async Task<Result> RenameAsync(Guid tenantId, string name, CancellationToken cancellationToken)
+    {
+        CheckName(name);
+
+        // Conditional like a status change, so it never writes to a tenant whose deletion has started. The permission cache
+        // holds the tenant's id and the caller's permissions, not the name, so there is nothing to drop.
+        var renamed = await store.Tenants
+            .Where(tenant => tenant.Id == tenantId && tenant.Status != TenantStatus.Deleting)
+            .ExecuteUpdateAsync(set => set.SetProperty(tenant => tenant.Name, name), cancellationToken)
+            .ConfigureAwait(false);
+        if (renamed > 0)
+            return Result.Success();
+
+        return await StatusOfAsync(tenantId, cancellationToken).ConfigureAwait(false) is null
+            ? NotFound(tenantId)
+            : Deleting(tenantId);
     }
 
     /// <summary>
@@ -118,8 +149,34 @@ public sealed class TenantDirectory
     }
 
     /// <summary>
+    /// Every member of one tenant with the roles held there, whatever the tenant's status, and no other tenant's members:
+    /// what a tenant's member screen shows. The caller checks that the request may see them.
+    /// </summary>
+    /// <param name="tenantId">The tenant.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>
+    /// The members, ordered by subject (none for a tenant without members), or <c>tenant.not_found</c>.
+    /// </returns>
+    public async Task<Result<IReadOnlyList<TenantMember>>> MembersAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
+        var members = await store.Memberships
+            .Where(membership => membership.TenantId == tenantId)
+            .OrderBy(membership => membership.Subject)
+            .Select(membership => new TenantMember(membership.Subject, membership.Roles))
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        // A membership needs its tenant (foreign key), so only an empty list leaves the question open.
+        if (members.Count == 0 && await StatusOfAsync(tenantId, cancellationToken).ConfigureAwait(false) is null)
+            return Result.Failure<IReadOnlyList<TenantMember>>(NotFound(tenantId).Error);
+
+        return Result.Success<IReadOnlyList<TenantMember>>(members);
+    }
+
+    /// <summary>
     /// The active tenants <paramref name="subject"/> is a member of, with the roles held in each, by name: what a tenant
-    /// picker shows a signed-in caller.
+    /// picker shows a signed-in caller. It leaves out suspended and closed tenants; a rule that must count every membership
+    /// ("this person belongs to no other tenant") asks <see cref="MembershipsOfAsync"/>.
     /// </summary>
     /// <param name="subject">The caller's subject (the access token's <c>sub</c>).</param>
     /// <param name="cancellationToken">Cancels the query.</param>
@@ -138,6 +195,32 @@ public sealed class TenantDirectory
                 (membership, tenant) => new { tenant.Id, tenant.Name, membership.Roles })
             .OrderBy(joined => joined.Name)
             .Select(joined => new TenantMembershipSummary(joined.Id, joined.Name, joined.Roles))
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Every membership of <paramref name="subject"/> with the tenant's status and the roles held there, by the tenant's
+    /// name: suspended, closed and half deleted tenants too (<see cref="TenantStatus"/>). For a rule about the person, such
+    /// as "belongs to no other tenant": a suspended or closed tenant can be active again. What the person may work in now
+    /// is <see cref="TenantsOfAsync"/>. The caller checks that the request may see them: they name other tenants.
+    /// </summary>
+    /// <param name="subject">The person's subject (the access token's <c>sub</c>).</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The memberships, ordered by the tenant's name; none for an unknown subject.</returns>
+    public async Task<IReadOnlyList<TenantMembershipDetails>> MembershipsOfAsync(string subject, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(subject);
+
+        return await store.Memberships
+            .Where(membership => membership.Subject == subject)
+            .Join(
+                store.Tenants,
+                membership => membership.TenantId,
+                tenant => tenant.Id,
+                (membership, tenant) => new { tenant.Id, tenant.Name, tenant.Status, membership.Roles })
+            .OrderBy(joined => joined.Name)
+            .Select(joined => new TenantMembershipDetails(joined.Id, joined.Name, joined.Status, joined.Roles))
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
     }
@@ -246,7 +329,7 @@ public sealed class TenantDirectory
             if (current is null)
                 return NotFound(tenantId);
             if (current == TenantStatus.Deleting)
-                return Result.Failure(Error.Conflict("tenant.deleting", $"Tenant '{tenantId}' is being deleted."));
+                return Deleting(tenantId);
             if (current != status)
                 return Result.Failure(Error.Conflict("tenant.closed", $"Tenant '{tenantId}' is closed; reopen it first."));
         }
@@ -262,8 +345,18 @@ public sealed class TenantDirectory
             .SingleOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
 
+    // One rule for a new tenant's name and a renamed one's.
+    private static void CheckName(string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(name.Length, Tenant.MaxNameLength, nameof(name));
+    }
+
     private static Result NotFound(Guid tenantId) =>
         Result.Failure(Error.NotFound("tenant.not_found", $"Tenant '{tenantId}' was not found."));
+
+    private static Result Deleting(Guid tenantId) =>
+        Result.Failure(Error.Conflict("tenant.deleting", $"Tenant '{tenantId}' is being deleted."));
 }
 
 /// <summary>A caller's membership of an active tenant.</summary>
@@ -271,3 +364,15 @@ public sealed class TenantDirectory
 /// <param name="Name">The tenant's name.</param>
 /// <param name="Roles">The roles the caller holds there.</param>
 public sealed record TenantMembershipSummary(Guid TenantId, string Name, IReadOnlyList<string> Roles);
+
+/// <summary>A person's membership of a tenant, whatever the tenant's status.</summary>
+/// <param name="TenantId">The tenant's id.</param>
+/// <param name="Name">The tenant's name.</param>
+/// <param name="Status">Where the tenant is in its life cycle; the person works in it only while it is active.</param>
+/// <param name="Roles">The roles the person holds there.</param>
+public sealed record TenantMembershipDetails(Guid TenantId, string Name, TenantStatus Status, IReadOnlyList<string> Roles);
+
+/// <summary>A member of a tenant.</summary>
+/// <param name="Subject">The member's subject (the access token's <c>sub</c>).</param>
+/// <param name="Roles">The roles the member holds in the tenant.</param>
+public sealed record TenantMember(string Subject, IReadOnlyList<string> Roles);
