@@ -148,3 +148,4 @@ Plan dışında fark edilen, ama kapsam dışı olduğu için dokunulmayan konul
 - (D-110 (4)) Davet linkini yöneticiye döndüren API. MeshClick bunu `identity.invitations` tablosuna SQL ile yazarak çözüyor. *Koşul:* kullanıcı, linki gören yöneticinin hesabı ele geçirebilmesine karşı bir kural seçer (D-091 (5)).
 - (D-110 (4)) SMTP gönderici paketi. *Koşul:* üçüncü tüketici ya da iki ürünün göndericileri ayrışmadan kalır; MailKit için kullanıcı onayı gerekir.
 - (D-111 (1)) Bütün kurumların listesi ve üye sayıları `TenantDirectory`'de yok. *Koşul:* ikinci bir tüketici platform yönetim ekranı yazar.
+- (R-166) `EmailRecipientLimit.RecipientWindow` yerine framework'ün `FixedWindowRateLimiter`'ı. *Koşul:* hedef .NET 11 olur; o sürüm `RetryAfter` olarak pencerenin kalanını bildirir.
