@@ -6,6 +6,7 @@
 ## Kurallar
 
 - Madde başına bir commit, davranış değişikliğinde önce kırmızı sonra yeşil test. Her maddeden sonra build 0 uyarı ve tam test yeşil.
+- **Her şey yerelde kalır (kullanıcı, 22:02 UTC, ilk isteğin yerine):** push yok, PR yok; commit'ler yalnız yerel `feat/overnight-gaps` branch'ine.
 - Yapılmaz: `main`'e merge, NuGet yayını, tag, repo ayarı ya da secret değişikliği, DECISIONS/PLAN/`.claude` düzenlemesi, "Yapılmayacaklar", yeni üçüncü taraf paket, uyarı bastırma.
 - Yalnız maddenin dosyaları stage'lenir. `.claude/hooks/package-policy.json` (kullanıcının yerel değişikliği), `.agents/`, `.codex/`, `AGENTS.md` ve `settings.local.json.bak-*` commit'lenmez.
 - Tam test bağımsız parçalara bölünür ve birlikte koşar; makinede boş bellek az, bu yüzden Docker katmanları tek parçada kalır.
@@ -31,7 +32,7 @@
 | Karar | Gerekçe |
 |---|---|
 | Belgeler Türkçe | `docs/plan/` Türkçe; kod, commit ve PR İngilizce |
-| Tek branch, tek PR | Maddeler küçük; madde başına commit ayrı incelenebilir |
+| Tek yerel branch, PR yok | Kullanıcının yerelde kalsın mesajı; madde başına commit ayrı incelenebilir |
 | Kalıcı kararlar DECISIONS'a yazılmaz, burada aday kalır | Dosya korumalı; kullanıcı işler |
 | PROGRESS'e dokunulmaz | Bu koşu faz değil; canlı durum burada |
 
@@ -47,6 +48,7 @@
 - 22:07 Yerel temel test koşusu 7 dk'da bitmedi, durduruldu; temel olarak aynı commit'in yeşil CI koşusu alındı.
 - 22:21 O-01 ve O-06 bitti. Build 0 uyarı, tam test 929/929 (SQL Server ve PostgreSQL dahil, atlanan yok). Önce kırmızı: tutar, `%`, `_`, ürün sırası. Ödeme sırası ve `[` testlerinin kırmızısı görülmedi (SQLite'ta geçiyorlardı, gerçek veritabanında düzeltmeden önce koşulmadı).
 - 22:22 5 saatlik limit %98: 23:50 UTC'ye kadar duraklatıldı. Sıradaki: O-00.
+- 22:23 Kullanıcının 22:02 tarihli mesajı okundu: iş yerelde kalır. Branch o ana kadar GitHub'a push edilmişti (son push `44d9e37`); uzak branch silinmedi, karar kullanıcının.
 
 ## Devam ederken
 
