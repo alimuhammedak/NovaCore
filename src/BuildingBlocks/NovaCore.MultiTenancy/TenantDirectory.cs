@@ -193,7 +193,7 @@ public sealed class TenantDirectory
                 membership => membership.TenantId,
                 tenant => tenant.Id,
                 (membership, tenant) => new { tenant.Id, tenant.Name, membership.Roles })
-            .OrderBy(joined => joined.Name)
+            .OrderBy(joined => joined.Name).ThenBy(joined => joined.Id)
             .Select(joined => new TenantMembershipSummary(joined.Id, joined.Name, joined.Roles))
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
@@ -219,7 +219,7 @@ public sealed class TenantDirectory
                 membership => membership.TenantId,
                 tenant => tenant.Id,
                 (membership, tenant) => new { tenant.Id, tenant.Name, tenant.Status, membership.Roles })
-            .OrderBy(joined => joined.Name)
+            .OrderBy(joined => joined.Name).ThenBy(joined => joined.Id)
             .Select(joined => new TenantMembershipDetails(joined.Id, joined.Name, joined.Status, joined.Roles))
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);

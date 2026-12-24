@@ -488,8 +488,10 @@ ayrıca 128 karakteri aşan ad `invitation.invalid_display_name` (400). Açılan
 kaydına girer (hesabın ve açanın id'si). Yetkiyi çağıran uç denetler. Davetten önce hesaba kimse giremez: onay yeniden
 istenemez, şifre yenileme e-postası gitmez. Kayıt açıksa adrese yapılan bir kayıt, davetli hesaptaki gibi posta kutusuna
 şifre kurma bağlantısı yollar; adresin sahibi davetten önce girebilir, bu yüzden id'ye yalnız o kişinin hemen
-kullanabileceği yetkiyi verin. Dönen hesap, başkasının kendi şifresiyle kaydettiği onaysız bir hesap da olabilir; davetin
-kabulü o şifreyi değiştirir.
+kullanabileceği yetkiyi verin. **Kayıt açıksa dönen hesap, başkasının kendi şifresiyle kaydettiği onaysız bir hesap da
+olabilir.** Davetin kabulü o şifreyi değiştirir; ama adresin sahibi önce kayıttan kalan onay bağlantısını açarsa o şifre
+geçerli olur ve sonraki davet `invitation.account_exists` alır. Bu yüzden kayıt açıkken üyeliği ve yetkiyi hesap daveti
+kabul ettikten sonra verin.
 
 **Kaydı kapatmak:** `Identity:SignIn:AllowRegistration` (varsayılan `true`) `false` iken `POST /api/v1/auth/register`
 eşlenmez: kimse kendi kendine kaydolamaz, hesaplar davetle (yukarıda) ya da admin API'siyle gelir. `confirm-email` ve

@@ -132,8 +132,14 @@ public sealed class AccountInvitations
     /// link for that whenever the product is ready. Until then resending the confirmation and resetting the password send
     /// nothing, but registering the address (while <c>Identity:SignIn:AllowRegistration</c> is on) emails the mailbox a link
     /// that sets the password and confirms the address, as for an invited account: its owner may get in before the
-    /// invitation, so give the id only what that person may already use. An existing account can also be an unconfirmed one
-    /// that somebody else registered with a password of theirs; accepting an invitation replaces that password.
+    /// invitation, so give the id only what that person may already use.
+    /// <para>
+    /// While registration is on, an existing account can also be an unconfirmed one that somebody else registered with a
+    /// password of theirs. Accepting an invitation replaces that password, but the confirmation link the registration sent
+    /// activates it if the mailbox's owner opens that first; a later invitation then ends in
+    /// <c>invitation.account_exists</c>. So with registration on, give the account access only once the invitation is
+    /// accepted.
+    /// </para>
     /// </remarks>
     /// <param name="email">The person's email address, at most 256 characters.</param>
     /// <param name="displayName">A name to show instead of the address, at most 128 characters like registration's; null for none.</param>
