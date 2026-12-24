@@ -15,13 +15,12 @@
 | # | Madde | Bulgu | Durum |
 |---|---|---|---|
 | O-00 | Derin inceleme (paralel okuyanlar), bulguları audit dosyasına işle, bu tabloyu yeniden sırala | hepsi | ⏳ |
-| O-01 | `CreatePayment` sığmayan tutarı 400 ile reddeder | G-02 | ⏳ |
-| O-02 | `/connect/*` istek iptalini geçirir | G-05 | ⏳ |
-| O-03 | Outbox: geri alınan transaction'da event kaybı | G-03 | ⏳ |
+| O-01 | `CreatePayment` sığmayan tutarı 400 ile reddeder | G-02 | ✅ `3f190e9` |
+| O-02 | `/connect/*` istek iptalini geçirir | G-05 | ➖ gereksiz: kod zaten geçiriyor |
+| O-03 | Outbox: geri alınan transaction'da event kaybı | G-03 | ➖ hata değil: EF izleyicisiyle aynı davranış, belgeli |
 | O-04 | Outbox: düşen context için geri çekilme | G-04 | ⏳ |
 | O-05 | Dependabot güncellemeleri (postgres 19 hariç: ana sürüm) | G-09 | ⏳ |
-| O-06 | Arama jokerleri kaçırılır | G-06 | ⏳ |
-| O-07 | Sayfalamaya belirleyici ikinci anahtar | G-07 | ⏳ |
+| O-06 | Arama jokerleri kaçırılır, sayfalama tek sıra tutar (O-07 ile tek commit: aynı sorgu) | G-06, G-07 | ✅ `84df6bf` |
 | O-08 | OpenAPI şema dönüştürücüleri | G-08 | ⏳ |
 | O-09 | `SECURITY.md` | G-10 | ⏳ |
 | O-10 | Şablon: Dependabot NuGet, `CompleteTodo` eşzamanlılığı | G-11, G-13 | ⏳ |
@@ -45,3 +44,11 @@
 
 - 21:57 Başladı. 5 saatlik limit %92 dolu (23:50'de sıfırlanır), haftalık %22. O zamana kadar yalnız ucuz işler.
 - 22:05 Birinci geçiş ve bu plan yazıldı.
+- 22:07 Yerel temel test koşusu 7 dk'da bitmedi, durduruldu; temel olarak aynı commit'in yeşil CI koşusu alındı.
+- 22:21 O-01 ve O-06 bitti. Build 0 uyarı, tam test 929/929 (SQL Server ve PostgreSQL dahil, atlanan yok). Önce kırmızı: tutar, `%`, `_`, ürün sırası. Ödeme sırası ve `[` testlerinin kırmızısı görülmedi (SQLite'ta geçiyorlardı, gerçek veritabanında düzeltmeden önce koşulmadı).
+- 22:22 5 saatlik limit %98: 23:50 UTC'ye kadar duraklatıldı. Sıradaki: O-00.
+
+## Devam ederken
+
+- Tam test: `dotnet build NovaCore.slnx -v q`, sonra `bash artifacts/overnight/test.sh` (commit'lenmeyen yerel betik; paralel parçalar, ad verilirse yalnız o parçalar). Test koşarken build alınmaz: DLL'ler kilitli.
+- Kod ve test maddelerini alt ajan yazar; aynı anda tek yazan, okuyanlar paralel.
