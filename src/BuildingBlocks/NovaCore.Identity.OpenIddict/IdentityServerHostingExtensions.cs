@@ -234,8 +234,8 @@ public static class IdentityServerHostingExtensions
     private static void AddSignInSession(IServiceCollection services, IHostEnvironment environment)
     {
         // The sign-in session at the provider: Identity's cookies, alongside the API's bearer default (the parameterless
-        // AddAuthentication doesn't change the default scheme, docs/plan/RESEARCH.md R-061). Only /connect/* and
-        // /account/* read it.
+        // AddAuthentication doesn't change the default scheme, docs/plan/RESEARCH.md R-061). Only /connect/*,
+        // /account/* and the JSON sign-out (SessionEndpoints) read it.
         services.AddAuthentication().AddIdentityCookies(cookies =>
         {
             cookies.ApplicationCookie!.Configure(cookie =>
@@ -269,8 +269,9 @@ public static class IdentityServerHostingExtensions
             antiforgery.HeaderName = SessionEndpoints.AntiforgeryHeader;
         });
 
-        // The cookie is read only at /connect/* and /account/*, so checking its security stamp on every read is cheap, and
-        // a password change or "sign out everywhere" ends the provider session at once instead of within 30 minutes.
+        // The cookie is read only at /connect/*, /account/* and the JSON sign-out, so checking its security stamp on every
+        // read is cheap, and a password change or "sign out everywhere" ends the provider session at once instead of within
+        // 30 minutes.
         services.Configure<SecurityStampValidatorOptions>(options => options.ValidationInterval = TimeSpan.Zero);
     }
 

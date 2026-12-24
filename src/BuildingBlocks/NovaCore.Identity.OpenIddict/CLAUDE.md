@@ -20,8 +20,8 @@ over, plus the provider's own. Design sources: OWASP Authentication / Password S
 ## Invariants — do not regress these
 
 - **`AddIdentityCore`, never `AddIdentity`/`AddDefaultIdentity`.** The API's default scheme is JWT bearer. The provider's
-  sign-in session uses Identity's cookies added with the parameterless `AddAuthentication()` (R-061); only `/connect/*`
-  and `/account/*` read them.
+  sign-in session uses Identity's cookies added with the parameterless `AddAuthentication()` (R-061); only `/connect/*`,
+  `/account/*` and `/api/v1/auth/session/*` read them.
 - **Hardening (keep these values or stronger):** PBKDF2 `IterationCount = 600_000`; password length-first
   (`RequiredLength = 15`, no composition rules, NIST SP 800-63B-4) and no common password (`CommonPasswordValidator`, a
   singleton over the embedded `CommonPasswords.txt` from SecLists, MIT notice in its header; no outside call); lockout 5 attempts / 15 min, new accounts included; a wrong 2FA code
@@ -121,6 +121,13 @@ over, plus the provider's own. Design sources: OWASP Authentication / Password S
 - **Sign-out asks first:** `/connect/endsession` shows a signed-in browser a question whose form posts the request's
   parameters back with an antiforgery token; only that POST signs out (logout CSRF, RP-Initiated Logout §2, R-086). A
   signed-out browser goes straight on to the post-logout redirect.
+- **JSON sign-out** (D-111 (4)): `POST /api/v1/auth/session/logout` shares `ConnectEndpoints.SignOutSessionAsync` with
+  `/connect/endsession` (the audit event only when somebody was signed in, then the application cookie) and also clears a
+  pending two-factor cookie. 204 without a session too; the antiforgery token is required either way, there is no
+  question. It revokes no token and doesn't renew the security stamp: the client revokes its refresh token at
+  `/connect/revoke`, "sign out everywhere" is `/api/v1/auth/logout-all`. Antiforgery tokens are bound to
+  `HttpContext.User`, which the bearer token sets and the session cookie doesn't: a token fetched before signing in stays
+  valid, one fetched without `Authorization` fails a request that sends it.
 - **Anonymous by declaration:** the core's fallback policy closes every endpoint without authorization metadata, so the
   protocol endpoints (`ConnectEndpoints`) and the sign-in pages (`/account` group) carry `.AllowAnonymous()`; the
   handlers read the sign-in session themselves. OpenIddict's own endpoints (discovery, JWKS, revocation) answer in the

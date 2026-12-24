@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
@@ -13,9 +14,9 @@ using Xunit;
 namespace NovaCore.Api.Tests.IdentityServer;
 
 /// <summary>
-/// The JSON sign-in a project's own screen uses (PLAN F8.3, D-091 (1), (2)): the same rules as the HTML pages
-/// (<see cref="SignInFlow"/>), an antiforgery header, no cross-origin access, local return URLs only, a session cookie
-/// and never a token.
+/// The JSON sign-in and sign-out a project's own screen uses (PLAN F8.3, F11.4, D-091 (1), (2), D-111 (4)): the same
+/// rules as the HTML pages (<see cref="SignInFlow"/>), an antiforgery header, no cross-origin access, local return URLs
+/// only, a session cookie and never a token.
 /// </summary>
 [Collection(IdentityServerTestGroup.Name)]
 public sealed class SessionSignInTests(SignInHardeningTests.Fixture fixture) : IClassFixture<SignInHardeningTests.Fixture>
@@ -23,6 +24,7 @@ public sealed class SessionSignInTests(SignInHardeningTests.Fixture fixture) : I
     private const string Password = "a long passphrase for tests";
     private const string Login = "/api/v1/auth/session/login";
     private const string TwoFactor = "/api/v1/auth/session/login/2fa";
+    private const string Logout = "/api/v1/auth/session/logout";
 
     private readonly IdentityServerTestHost _host = fixture.Host;
 
@@ -258,6 +260,7 @@ public sealed class SessionSignInTests(SignInHardeningTests.Fixture fixture) : I
     [InlineData("/api/v1/auth/session/antiforgery")]
     [InlineData(Login)]
     [InlineData(TwoFactor)]
+    [InlineData(Logout)]
     public void The_session_endpoints_use_the_strict_rate_limit(string path)
     {
         var endpoints = _host.Services.GetRequiredService<EndpointDataSource>().Endpoints
@@ -305,6 +308,7 @@ public sealed class SessionSignInTests(SignInHardeningTests.Fixture fixture) : I
     [InlineData("/api/v1/auth/session/antiforgery", "GET")]
     [InlineData(Login, "POST")]
     [InlineData(TwoFactor, "POST")]
+    [InlineData(Logout, "POST")]
     public async Task The_session_endpoints_answer_no_cross_origin_request(string path, string method)
     {
         const string origin = "https://app.novacore.test";
@@ -318,6 +322,137 @@ public sealed class SessionSignInTests(SignInHardeningTests.Fixture fixture) : I
         var response = await client.SendAsync(preflight, TestContext.Current.CancellationToken);
 
         Assert.False(response.Headers.Contains("Access-Control-Allow-Origin"));
+    }
+
+    [Fact]
+    public async Task Signing_out_ends_the_session_and_is_audited_once()
+    {
+        var user = await _host.CreateUserAsync("session-logout@novacore.test", Password);
+        using var browser = new OidcFlow(_host);
+        await SignInAsync(browser, user.Email!, Password);
+        Assert.StartsWith(IdentityServerTestHost.RedirectUri, await AuthorizeAsync(browser), StringComparison.Ordinal);
+
+        using var first = await SignOutAsync(browser);
+
+        Assert.Equal(HttpStatusCode.NoContent, first.StatusCode);
+        Assert.StartsWith(IdentityServerTestHost.Authority + "/account/login", await AuthorizeAsync(browser), StringComparison.Ordinal);
+        Assert.Equal(1, SignOutEvents(user));
+
+        // Nobody is signed in any more: the same answer, no second event.
+        using var second = await SignOutAsync(browser);
+
+        Assert.Equal(HttpStatusCode.NoContent, second.StatusCode);
+        Assert.Equal(1, SignOutEvents(user));
+    }
+
+    [Fact]
+    public async Task Signing_out_without_a_session_answers_204()
+    {
+        using var browser = new OidcFlow(_host);
+
+        using var response = await SignOutAsync(browser);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("not-an-antiforgery-token")]
+    public async Task A_sign_out_without_a_valid_antiforgery_header_keeps_the_session(string? token)
+    {
+        var user = await _host.CreateUserAsync($"session-logout-csrf-{Guid.NewGuid():N}@novacore.test", Password);
+        using var browser = new OidcFlow(_host);
+        await SignInAsync(browser, user.Email!, Password);
+
+        using var response = await SignOutAsync(browser, token);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("account.antiforgery_invalid", (await ProblemAsync(response)).Code);
+        Assert.StartsWith(IdentityServerTestHost.RedirectUri, await AuthorizeAsync(browser), StringComparison.Ordinal);
+        Assert.Equal(0, SignOutEvents(user));
+    }
+
+    // The antiforgery token is bound to HttpContext.User, which the bearer token sets and the session cookie doesn't.
+    [Fact]
+    public async Task An_antiforgery_token_from_before_the_sign_in_signs_out_unless_a_bearer_token_comes_with_it()
+    {
+        var user = await _host.CreateUserAsync("session-logout-binding@novacore.test", Password);
+        using var browser = new OidcFlow(_host);
+        var (token, _) = await AntiforgeryTokenAsync(browser);
+        var tokens = await browser.SignInAsync(user.Email!, Password);
+
+        using var withBearer = await SignOutAsync(browser, token, tokens.AccessToken);
+        Assert.Equal(HttpStatusCode.BadRequest, withBearer.StatusCode);
+        Assert.StartsWith(IdentityServerTestHost.RedirectUri, await AuthorizeAsync(browser), StringComparison.Ordinal);
+
+        using var withoutBearer = await SignOutAsync(browser, token);
+        Assert.Equal(HttpStatusCode.NoContent, withoutBearer.StatusCode);
+        Assert.StartsWith(IdentityServerTestHost.Authority + "/account/login", await AuthorizeAsync(browser), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Signing_out_revokes_no_token()
+    {
+        var user = await _host.CreateUserAsync("session-logout-tokens@novacore.test", Password);
+        using var browser = new OidcFlow(_host);
+        var tokens = await browser.SignInAsync(user.Email!, Password);
+
+        using var response = await SignOutAsync(browser);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        using var refreshed = await browser.RefreshAsync(tokens.RefreshToken);
+        Assert.Equal(HttpStatusCode.OK, refreshed.StatusCode);
+    }
+
+    [Fact]
+    public async Task Signing_out_drops_a_pending_two_factor_step()
+    {
+        var user = await _host.CreateUserAsync("session-logout-2fa@novacore.test", Password);
+        string key;
+        await using (var scope = _host.Services.CreateAsyncScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var stored = (await users.FindByIdAsync(user.Id.ToString()))!;
+            await users.ResetAuthenticatorKeyAsync(stored);
+            await users.SetTwoFactorEnabledAsync(stored, enabled: true);
+            key = (await users.GetAuthenticatorKeyAsync(stored))!;
+        }
+        using var browser = new OidcFlow(_host);
+        var password = await SignInAsync(browser, user.Email!, Password);
+        using (var answer = JsonDocument.Parse(await password.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)))
+            Assert.Equal("two_factor_required", answer.RootElement.GetProperty("status").GetString());
+
+        using var response = await SignOutAsync(browser);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(0, SignOutEvents(user));
+        var code = await PostAsync(browser, TwoFactor, new { code = AuthenticatorCode.For(key) });
+        Assert.Equal(HttpStatusCode.Unauthorized, code.StatusCode);
+        Assert.Equal("account.two_factor_session_missing", (await ProblemAsync(code)).Code);
+    }
+
+    private int SignOutEvents(ApplicationUser user) =>
+        fixture.Log.Messages.Count(message => string.Equals(message, $"SECURITY signed_out User={user.Id}", StringComparison.Ordinal));
+
+    // Where a new authorization request leads: the client's callback while the session lasts, else the sign-in page.
+    private static async Task<string> AuthorizeAsync(OidcFlow browser)
+    {
+        var response = await browser.Browser.GetAsync(OidcFlow.AuthorizeUri(OidcFlow.NewPkce().Challenge), TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        return response.Headers.Location!.ToString();
+    }
+
+    private static async Task<HttpResponseMessage> SignOutAsync(OidcFlow browser) =>
+        await SignOutAsync(browser, (await AntiforgeryTokenAsync(browser)).Token);
+
+    private static async Task<HttpResponseMessage> SignOutAsync(OidcFlow browser, string? antiforgeryToken, string? accessToken = null)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(Logout, UriKind.Relative));
+        if (antiforgeryToken is not null)
+            request.Headers.Add(SessionEndpoints.AntiforgeryHeader, antiforgeryToken);
+        if (accessToken is not null)
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        return await browser.Browser.SendAsync(request, TestContext.Current.CancellationToken);
     }
 
     private async Task<ApplicationUser> CreateUnconfirmedAsync(string email)

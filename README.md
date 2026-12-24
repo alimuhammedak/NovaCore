@@ -448,6 +448,16 @@ proje yalnız ekranı ve metinleri yazar (D-090, D-091).
    `POST /api/v1/auth/session/login/2fa` (`{ code, returnUrl }`) çağırır (authenticator ya da kurtarma kodu).
 4. Giriş ucu token vermez; sağlayıcının oturum çerezini açar. `/connect/authorize` kodu verir, istemci kodu
    `/connect/token`'da PKCE ile token'a çevirir.
+5. **Çıkış:** `POST /api/v1/auth/session/logout` (gövdesiz, antiforgery başlığıyla) → `204`. Bu tarayıcıdaki sağlayıcı
+   oturumunu ve yarım kalmış 2FA adımını siler; oturum yoksa da `204` döner. Sonraki `/connect/authorize` yeniden giriş
+   ister. Token iptal etmez: istemci refresh token'ını `POST /connect/revoke` ile iptal eder, access token süresi
+   dolunca biter. Her yerden çıkış ayrı uçtur (`POST /api/v1/auth/logout-all`, bearer token ister). Tarayıcıyı
+   yönlendirerek çıkış `/connect/endsession`'da kalır.
+
+**Antiforgery token'ı ve giriş:** token, isteğin bearer kimliğine bağlıdır, oturum çerezine değil. Girişten önce alınan
+token girişten sonra da, çıkışta da geçer; yeniden almak gerekmez. `/api/v1/auth/session/*` isteklerine `Authorization`
+başlığı eklemeyin: başlıksız alınan token başlıklı istekte `account.antiforgery_invalid` döner (her isteğe bearer ekleyen
+HTTP istemcisinde bu yolu hariç tutun).
 
 **Aynı kaynak kuralı:** ekran kimlik sağlayıcıyla aynı origin'den sunulur (host'un statik dosyaları ya da önündeki ters
 proxy). Uçlarda CORS kapalıdır (RFC 9700 §2.6) ve `returnUrl` yalnız bu host'un yolu olabilir. Geliştirmede SPA'nın dev
@@ -587,6 +597,7 @@ Açılınca tarayıcı **Scalar API arayüzünü** (`/scalar/v1`) açar. Bağlan
 | `/connect/authorize` · `token` · `revoke` · `endsession` | OpenID Connect sağlayıcı: Authorization Code + PKCE, refresh, client credentials (bkz. [Güvenlik](#güvenlik--yetkilendirme)) |
 | `/account/login` · `forgot-password` | Sağlayıcının giriş sayfası (gerekirse 2FA adımı) ve parola sıfırlama |
 | `/api/v1/auth/register` · `confirm-email` · `resend-confirmation-email` · `me` · `change-password` · `logout-all` | Hesap API'si |
+| `/api/v1/auth/session/antiforgery` · `login` · `login/2fa` · `logout` | Kendi giriş ekranının JSON uçları (bkz. [Kendi giriş ekranı](#kendi-giriş-ekranı)) |
 | `/api/v1/auth/2fa/*` | TOTP iki-faktör (setup/enable/disable) |
 | `/api/v1/admin/*` | Kullanıcı/rol/izin yönetimi (permission korumalı) |
 | `/api/v1/products` | Catalog modülü (CRUD, permission korumalı) |
@@ -1113,6 +1124,7 @@ geçerdi. 2FA'sı açık son admin rolünü kaybedemez (409).
 | `GET /api/v1/auth/confirm-email` | E-posta onayı |
 | `POST /api/v1/auth/resend-confirmation-email` | Onay linkini yeniden gönder (yalnızca onaysız hesaba, generic yanıt) |
 | `GET·POST /account/forgot-password` · `reset-password` | Parola sıfırlama sayfaları (generic yanıt, link e-postayla) |
+| `POST /api/v1/auth/session/logout` | Bu tarayıcının sağlayıcı oturumunu kapat (antiforgery başlığı ister, `204`; token iptal etmez) |
 | `POST /api/v1/auth/logout-all` | Tüm oturumları kapat |
 | `GET /api/v1/auth/me` | Mevcut principal (id, email, roller, izinler) |
 | `POST /api/v1/auth/change-password` | Parola değiştir (tüm oturumları iptal eder) |
