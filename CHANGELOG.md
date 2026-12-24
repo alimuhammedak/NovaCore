@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   without an invitation or an email and returns its id; an address that has an account gets that account's id, unchanged.
   Errors are `InviteAsync`'s plus `invitation.invalid_display_name` (over 128 characters). A new account is audited as
   `SECURITY account_created` (event 48). `InviteAsync` works as before and invites such an account later.
+- Identity provider: `IEmailSender.SendAsync(AccountEmail, CancellationToken)` hands a sender the email's kind
+  (`AccountEmailKind`) and its link or code apart from the text, so a project writes its own emails without comparing
+  subjects or parsing the HTML. It has a default body: an existing sender compiles unchanged and gets the same email. A
+  sender that wraps another implements both members.
 - Identity provider: `POST /api/v1/auth/session/logout` signs a browser out of the provider from a project's own screen
   (antiforgery token in `X-XSRF-TOKEN`, no CORS, 204 without a session too). It revokes no token: revoke the refresh token
   at `/connect/revoke`; `/api/v1/auth/logout-all` signs out everywhere.

@@ -80,6 +80,7 @@ Biten fazların adımları: [PROGRESS-ARSIV.md](PROGRESS-ARSIV.md#adımlar).
   Testler yazıldı, koşulmadı (D-110 (5)): `SqliteTenancyTests`, `SqlServerTenancyTests`, `PostgreSqlTenancyTests`.
 - [x] F11.2 (13c4a7c): `AccountInvitations.CreateAccountAsync`; yeni hesap `account_created` (48) olarak denetlenir, `InviteAsync` aynı kalır.
   Testler yazıldı, koşulmadı: `AccountCreationTests`; ayrıca `InvitationTests`, `RegistrationTests`.
+- [x] F11.3 (14a4dd5): `AccountEmail` ve `IEmailSender`ın varsayılan gövdeli üyesi; eski gönderici aynı postayı alır, `ToString` link ve kod basmaz.
 - [x] F11.4 (8e4308d): `POST /api/v1/auth/session/logout`; `/connect/endsession` ile aynı çıkış adımları, token iptali yok. Testleri tam pakette koşar.
 - [x] F11.5 (10c51dd): 429 cevapları `Retry-After` taşır; e-posta sınırı adresin kendi penceresinin kalanını söyler, host `OnRejected`ı ezilmez.
 
