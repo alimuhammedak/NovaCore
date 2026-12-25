@@ -19,14 +19,14 @@
 | O-01 | `CreatePayment` sığmayan tutarı 400 ile reddeder | G-02 | ✅ `3f190e9` |
 | O-06 | Arama jokerleri kaçırılır, sayfalama tek sıra tutar | G-06, G-07 | ✅ `84df6bf` |
 | O-04 | Outbox: düşen context geri çekilir (10, 20, 40, 60 sn) | G-04 | ✅ `94ec611` |
-| O-12 | Kimlik: kaybedilen kayıt başarı diye dönmez (rol silme, her yerden çık, 2FA) | G-14…G-16 | ⏳ |
-| O-13 | Kimlik: kilitlenme sayacı paralel denemede eksilmez | G-17 | ⏳ |
-| O-14 | Outbox: yazılamayan hata metni modülü tıkamaz | G-18 | ⏳ |
+| O-12 | Kimlik: kaybedilen kayıt başarı diye dönmez (rol silme, her yerden çık, 2FA) | G-14…G-16 | ✅ `4ff361e` |
+| O-13 | Kimlik: kilitlenme sayacı paralel denemede eksilmez | G-17 | ✅ `7abd191` |
+| O-14 | Outbox: yazılamayan hata metni modülü tıkamaz | G-18 | 🔄 |
 | O-05 | Bağımlılıklar: Dependabot güncellemeleri tek seferde (postgres 19 hariç), codeql grubu, compose ana sürümleri yok sayılır | G-09, G-27 | ⏳ |
 | O-16 | Güvenlik testleri (önce üretim satırı bozulup testin yakaladığı görülür) | G-23 | ⏳ |
-| O-15 | Metinde NUL 400 döner | G-19 | ⏳ |
-| O-18 | `PaginationRequest` varsayılanları | G-20 | ⏳ |
-| O-19 | Eşzamanlı üye ekleme | G-21 | ⏳ |
+| O-15 | Metinde NUL 400 döner | G-19 | 🔄 |
+| O-18 | `PaginationRequest` varsayılanları | G-20 | 🔄 |
+| O-19 | Eşzamanlı üye ekleme | G-21 | 🔄 |
 | O-08 | OpenAPI şema dönüştürücüleri | G-08 | ⏳ |
 | O-17 | Kalan test boşlukları | G-24 | ⏳ |
 | O-20 | Belge düzeltmeleri, ölü `Logging` bölümü | G-22, G-25 | ⏳ |
@@ -61,8 +61,9 @@ Düşenler: O-02 (kod iptali zaten geçiriyor), O-03 (hata değil), O-07 (O-06 i
 - 22:22 5 saatlik limit %98: 23:50 UTC'ye kadar duraklatıldı. Sıradaki: O-00.
 - 22:23 Kullanıcının 22:02 tarihli mesajı okundu: iş yerelde kalır. Branch o ana kadar GitHub'a push edilmişti (son push `44d9e37`); uzak branch silinmedi, karar kullanıcının.
 - 23:54 Limit sıfırlandı. Dört okuyan ve O-04 yazanı koştu; bulgular audit dosyasına işlendi, tablo yeniden sıralandı.
+- 00:24 O-04, O-12, O-13 bitti ve üretim diff'i okundu; tam test 947/947, atlanan yok. Kaybedilen kayıt 409 döner; güvenlik damgası ve kilitlenme sayacı en çok 5 kez taze hesapla tekrarlanır (`LostWriteRepeatingUsers`, internal). Bilinen kalan: yeni açılan hesabın `User` rolü ve seeder'ın Administrator ataması aynı yarışta sessizce düşebilir.
 
 ## Devam ederken
 
 - Tam test: `dotnet build NovaCore.slnx -v q`, sonra `bash artifacts/overnight/test.sh` (commit'lenmeyen yerel betik; paralel parçalar, ad verilirse yalnız o parçalar). Test koşarken build alınmaz: DLL'ler kilitli.
-- Kod ve test maddelerini alt ajan yazar; aynı anda tek yazan, okuyanlar paralel.
+- `node artifacts/overnight/log.js "<satır>" O-xx=<hash>` bu tabloyu ve günlüğü günceller. Kod ve test maddelerini alt ajan yazar; aynı anda tek yazan, okuyanlar paralel.
