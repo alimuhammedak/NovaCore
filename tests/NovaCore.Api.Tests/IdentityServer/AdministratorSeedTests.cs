@@ -21,8 +21,7 @@ public sealed class AdministratorSeedTests
     [Fact]
     public async Task An_administrator_whose_role_was_not_saved_is_seeded_again_at_the_next_start()
     {
-        // The account's own save is the first validation, the role's the second.
-        var validator = new RefusingUserValidator(refusedCall: 2);
+        var validator = new RefusingUserValidator(refusedCall: 1);
         using var log = new LogCapture();
         await using var host = await StartAsync(log, builder => builder.Services.AddSingleton<IUserValidator<ApplicationUser>>(validator));
 

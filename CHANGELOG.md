@@ -132,6 +132,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   gets the link that sets one, as after a second registration. The confirmation link activated whichever password was
   stored first. A second registration also removes the first password when its save loses to another write of the
   account.
+- Identity provider: two instances that start together on an empty store both start. The one whose save lost to the
+  other stopped with an exception; it now takes what the other stored (event 49, a warning).
 
 ## [0.3.0] - 2026-12-24
 
