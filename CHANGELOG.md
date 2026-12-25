@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Outbox dispatcher: a module context whose pass fails (an unreachable database, a missing table) is tried again after
   10, 20, 40 and then every 60 seconds instead of every 5, with one error log per try (event 23, which now names the
   wait). Its first pass that succeeds brings the 5 seconds back; the other modules keep theirs.
+- `Serilog.Sinks.Console` 6.1.2 and `Serilog.Sinks.Seq` 9.2.0, the sinks `BMD.NovaCore.Serilog` brings.
+- Template: the generated test project uses xUnit v3 4.0.4.
 
 ### Fixed
 

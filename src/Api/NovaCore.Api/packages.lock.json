@@ -421,8 +421,8 @@
       },
       "Serilog": {
         "type": "Transitive",
-        "resolved": "4.3.1",
-        "contentHash": "savYe7h5yRlkqBVOwP8cIRDOdqKiPmYCU4W87JH38sBmcKD5EBoXvQIw6bNEvZ/pTe1gsiye3VFCzBsoppGkXQ=="
+        "resolved": "4.4.2",
+        "contentHash": "EHiwlKBDv4JwehMjA9PAFyWVLAuWaxQIwj22mDsBuNC4CQlSWNld7G4b/zI945Im/sgcW+IcBzljCGg8D9kkng=="
       },
       "Serilog.Extensions.Hosting": {
         "type": "Transitive",
@@ -573,7 +573,7 @@
       "BMD.NovaCore.AspNetCore": {
         "type": "Project",
         "dependencies": {
-          "BMD.NovaCore.Abstractions": "[0.2.0, )",
+          "BMD.NovaCore.Abstractions": "[0.3.0, )",
           "Microsoft.AspNetCore.Authentication.JwtBearer": "[10.0.16, )",
           "Microsoft.AspNetCore.OpenApi": "[10.0.16, )",
           "Microsoft.Bcl.Cryptography": "[10.0.16, )",
@@ -584,7 +584,7 @@
       "BMD.NovaCore.EntityFrameworkCore": {
         "type": "Project",
         "dependencies": {
-          "BMD.NovaCore.Abstractions": "[0.2.0, )",
+          "BMD.NovaCore.Abstractions": "[0.3.0, )",
           "Microsoft.EntityFrameworkCore": "[10.0.16, )",
           "Microsoft.EntityFrameworkCore.Relational": "[10.0.16, )",
           "Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore": "[10.0.16, )"
@@ -593,7 +593,7 @@
       "BMD.NovaCore.Identity.OpenIddict": {
         "type": "Project",
         "dependencies": {
-          "BMD.NovaCore.AspNetCore": "[0.2.0, )",
+          "BMD.NovaCore.AspNetCore": "[0.3.0, )",
           "Microsoft.AspNetCore.Identity.EntityFrameworkCore": "[10.0.16, )",
           "OpenIddict.EntityFrameworkCore": "[7.10.1, )",
           "OpenIddict.Server.AspNetCore": "[7.10.1, )"
@@ -602,8 +602,8 @@
       "BMD.NovaCore.MultiTenancy": {
         "type": "Project",
         "dependencies": {
-          "BMD.NovaCore.AspNetCore": "[0.2.0, )",
-          "BMD.NovaCore.EntityFrameworkCore": "[0.2.0, )",
+          "BMD.NovaCore.AspNetCore": "[0.3.0, )",
+          "BMD.NovaCore.EntityFrameworkCore": "[0.3.0, )",
           "Microsoft.EntityFrameworkCore.Relational": "[10.0.16, )"
         }
       },
@@ -627,40 +627,40 @@
         "type": "Project",
         "dependencies": {
           "Serilog.AspNetCore": "[10.0.0, )",
-          "Serilog.Sinks.Console": "[6.1.1, )",
-          "Serilog.Sinks.Seq": "[9.1.0, )"
+          "Serilog.Sinks.Console": "[6.1.2, )",
+          "Serilog.Sinks.Seq": "[9.2.0, )"
         }
       },
       "novacore.modules.catalog": {
         "type": "Project",
         "dependencies": {
-          "BMD.NovaCore.AspNetCore": "[0.2.0, )",
-          "BMD.NovaCore.EntityFrameworkCore": "[0.2.0, )",
-          "NovaCore.Modules.Catalog.Contracts": "[0.2.0, )",
-          "NovaCore.Modules.Payments.Contracts": "[0.2.0, )",
+          "BMD.NovaCore.AspNetCore": "[0.3.0, )",
+          "BMD.NovaCore.EntityFrameworkCore": "[0.3.0, )",
+          "NovaCore.Modules.Catalog.Contracts": "[0.3.0, )",
+          "NovaCore.Modules.Payments.Contracts": "[0.3.0, )",
           "Riok.Mapperly": "[4.3.1, )"
         }
       },
       "novacore.modules.catalog.contracts": {
         "type": "Project",
         "dependencies": {
-          "BMD.NovaCore.Abstractions": "[0.2.0, )"
+          "BMD.NovaCore.Abstractions": "[0.3.0, )"
         }
       },
       "novacore.modules.payments": {
         "type": "Project",
         "dependencies": {
-          "BMD.NovaCore.AspNetCore": "[0.2.0, )",
-          "BMD.NovaCore.EntityFrameworkCore": "[0.2.0, )",
-          "NovaCore.Modules.Catalog.Contracts": "[0.2.0, )",
-          "NovaCore.Modules.Payments.Contracts": "[0.2.0, )",
+          "BMD.NovaCore.AspNetCore": "[0.3.0, )",
+          "BMD.NovaCore.EntityFrameworkCore": "[0.3.0, )",
+          "NovaCore.Modules.Catalog.Contracts": "[0.3.0, )",
+          "NovaCore.Modules.Payments.Contracts": "[0.3.0, )",
           "Riok.Mapperly": "[4.3.1, )"
         }
       },
       "novacore.modules.payments.contracts": {
         "type": "Project",
         "dependencies": {
-          "BMD.NovaCore.Abstractions": "[0.2.0, )"
+          "BMD.NovaCore.Abstractions": "[0.3.0, )"
         }
       },
       "Microsoft.AspNetCore.Authentication.JwtBearer": {
@@ -834,18 +834,18 @@
       },
       "Serilog.Sinks.Console": {
         "type": "CentralTransitive",
-        "requested": "[6.1.1, )",
-        "resolved": "6.1.1",
-        "contentHash": "8jbqgjUyZlfCuSTaJk6lOca465OndqOz3KZP6Cryt/IqZYybyBu7GP0fE/AXBzrrQB3EBmQntBFAvMVz1COvAA==",
+        "requested": "[6.1.2, )",
+        "resolved": "6.1.2",
+        "contentHash": "+TfoBGhzjA8nfC2zvhOC44RuHPHjqNzSQcmlamH0G12T5gu0uRjg3xqwbD4BbYwMkXisK89IVowBnj4R++klwQ==",
         "dependencies": {
-          "Serilog": "4.0.0"
+          "Serilog": "4.4.2"
         }
       },
       "Serilog.Sinks.Seq": {
         "type": "CentralTransitive",
-        "requested": "[9.1.0, )",
-        "resolved": "9.1.0",
-        "contentHash": "4Dam+H9AlYigRgvPmbEJmw7jgz2y2He1qmuopAWt/EnZJ2vlrcG5Nmh934LHq4lfKgF6cAau8NIFMCZrq1u2Hw==",
+        "requested": "[9.2.0, )",
+        "resolved": "9.2.0",
+        "contentHash": "UEPMUjMklLq0YQzhaxy/8sYyzMCqoBtwMKW9HxX/BBSOMzJNWEnnmVGHYDBZaOJKh94CVkFyLA0rtq42gV0Lbg==",
         "dependencies": {
           "Serilog": "4.3.1",
           "Serilog.Sinks.File": "7.0.0"

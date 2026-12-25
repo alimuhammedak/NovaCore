@@ -40,6 +40,11 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    groups:
+      # init, analyze and upload-sarif are one release. Split into separate pull requests they fail: init and analyze
+      # must run the same version.
+      codeql-action:
+        patterns: ["github/codeql-action*"]
 
   # global.json pins the SDK exactly (rollForward: disable, R-094); after an update every developer installs that SDK.
   # Major SDK updates (.NET 11) are a planned migration, not a Dependabot bump (D-102 (9)).
@@ -60,3 +65,7 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    ignore:
+      # A new PostgreSQL major is a planned migration (the data directory changes); DatabaseImageTests pins the image.
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
