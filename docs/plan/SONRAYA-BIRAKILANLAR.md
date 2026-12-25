@@ -97,3 +97,4 @@ Plan dışında fark edilen, ama kapsam dışı olduğu için dokunulmayan konul
 **Gece denetiminden (`overnight-2026-12-25.md`, 2026-12-25).**
 - (G-36) OpenIddict'in token tablosunda yalnız `Subject` ile arayan sorguların (oturum iptali) indeksi yok; var olan indeks `ApplicationId` ile başlıyor. *Koşul:* tablo büyüyünce ölçülen bir yavaşlık; indeks her tüketiciye migration getirir, bu yüzden bir minor sürümle.
 - PostgreSQL 19 (Dependabot #64) alınmadı. *Koşul:* `docker-compose.yml`, testler ve şablon birlikte ana sürüme geçer.
+- `Database:ApplyMigrations` açık iki host aynı boş PostgreSQL'i ilk kez aynı anda açarsa biri `42P07` (tablo zaten var) ile düşebiliyor; hata EF Core'un Npgsql migrator'ının içinden geliyor, yeniden başlatınca açılıyor (uçtan uca deneme, 2026-12-25). Ayar yalnız Development için (üretimde migration bundle). *Koşul:* üretimde açılışta migration isteyen bir tüketici.

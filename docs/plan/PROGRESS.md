@@ -33,7 +33,7 @@
 | 0.2.1 bakımı | ✅ merge edildi; ayrıca yayımlanmadı, içeriği 0.3.0 ile çıktı (D-110 (1)) | `bakim/0.2.1` (`main`'den) | 2026-12-24 | 2026-12-24 | 2026-12-24 (kullanıcı isteği, PR #81 merge commit'i `547df5f`; CI yeşil, 838/838) |
 | 11 | ✅ merge ve yayın tamam: `v0.3.0` nuget.org'da | `faz/11-tuketici-parcalari` (`bakim/0.2.1`'den) | 2026-12-24 | 2026-12-24 | 2026-12-25 (kullanıcı isteği, PR #82 merge commit'i `760862f`; CI yeşil, 885/885) |
 | 0.3.1 (gece denetimi, `overnight-2026-12-25.md`) | ✅ merge edildi; yayın kullanıcıda | `feat/overnight-gaps` (`main`'den) | 2026-12-25 | 2026-12-25 | 2026-12-25 (kullanıcı isteği, PR #84 merge commit'i `27f1eeb`; CI yeşil, 1297/1297). Yama numarası kullanıcının kararı: yeni public API de var, D-089 (1) buna minor der |
-| 0.3.1'in kalan işleri | 🔄 PR açık; CI yeşil olunca merge (kullanıcı isteği) | `bakim/kalan-isler` (`main`'den) | 2026-12-25 | 2026-12-25 | Yayımlanmamış 0.3.1'in içine girer; ayrı sürüm yok |
+| 0.3.1'in kalan işleri | 🔄 PR #90; CI yeşil olunca merge (kullanıcı isteği) | `bakim/kalan-isler` (`main`'den) | 2026-12-25 | 2026-12-25 | Yayımlanmamış 0.3.1'in içine girer; ayrı sürüm yok |
 
 Durum değerleri: `⏳ başlamadı` · `🔄 devam ediyor` · `⏸ duraklatıldı` (devir notuna bak) · `✅ tamam`
 
@@ -93,7 +93,7 @@ Yalnız cevabı beklenen sorular. Cevaplanan soru cevabıyla birlikte arşivin "
 - **Kapanan hatalar:** kayıt sırasında doğan event artık kaybolmuyor; silinen kurumun bekleyen mesajları önce gidiyor; kurum adı ve subject'te NUL reddediliyor; iki yönetici aynı anda kaldırılamıyor; hesap ile rolü, şifre ile onayı tek kayıtta; aynı adrese eşzamanlı iki kayıt ve aynı anda açılan iki host çözüldü (G-35).
 - **Araçlar:** `dotnet ef` düzeldi (kök neden şablon smoke testinin araç önbelleğiydi); Dependabot #85, #86, #88 ve #89 alındı, #87 (dotnet-ef 11) D-102 (9) gereği alınmadı.
 - **`eng/openapi-breaking-accepted.txt`:** üç satır doğruydu; `main`'e girdiği için dosyanın kendi kuralıyla silindi.
-- **Uçtan uca:** Api gerçek SQL Server'da, iki host aynı anda boş veritabanıyla açılarak denendi: kayıt, PKCE, 2FA, roller, davet, şifre sıfırlama, ürün, ödeme, çıkış.
+- **Uçtan uca:** Api gerçek SQL Server'da, iki host aynı anda boş veritabanıyla açılarak denendi: kayıt, PKCE, 2FA, roller, davet, şifre sıfırlama, ürün, ödeme, çıkış. Şablondan üretilen projeler gerçek PostgreSQL'de aynı akıştan geçti; çok kurumlu olanda kurum izolasyonu da.
 - **Cevap bekleyen üç ürün kararı ve öneriler:** (1) sağlık uçları üretimde yalnız ayrı bir portta, `HealthChecks:ProbePort` boşsa kapalı: evet; (2) `InviteAsync` ve `AccountEmail`'e isteğe bağlı kurum adı, id'siz: evet; (3) `AddModuleDbContext` audit interceptor'ını kendisi eklesin, eski satır varsa iki kez eklemesin: evet.
 - **Koşuluyla duranlar:** SONRAYA'da, tüketicisi olmayan maddeler (Y-14).
 - Q-40 sürüyor.
