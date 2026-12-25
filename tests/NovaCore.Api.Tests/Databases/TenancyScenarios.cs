@@ -20,11 +20,9 @@ namespace NovaCore.Api.Tests.Databases;
 /// D-076 (9)); the directory lists a tenant's members and a person's memberships, and renames a tenant (F11.1, D-111 (1)).
 /// Every test works with tenants and subjects of its own, so the tests of a class share one database.
 /// </summary>
-public abstract class TenancyScenarios<TFixture>(TFixture fixture) : IClassFixture<TFixture>
+public abstract class TenancyScenarios<TFixture>(TFixture fixture) : TenantOwnedEntityScenarios<TFixture>(fixture)
     where TFixture : TenancyFixture
 {
-    protected TFixture Fixture { get; } = fixture;
-
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -372,6 +370,40 @@ public abstract class TenancyScenarios<TFixture>(TFixture fixture) : IClassFixtu
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.DoesNotContain("alice's", await response.Content.ReadAsStringAsync(Cancellation), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Ending_a_membership_that_is_already_gone_still_drops_the_cached_access()
+    {
+        var alice = Subject();
+        var tenant = await Fixture.AddTenantAsync(alice);
+        using var client = Fixture.ClientFor(alice);
+        Assert.Equal([NotesPermissions.Read, NotesPermissions.Write], await PermissionsAsync(client, tenant));
+
+        // As the first call's delete that committed without its caller learning of it: the call is then repeated.
+        await DeleteMembershipRowAsync(tenant, alice);
+        var repeated = await Fixture.InDirectoryAsync(directory => directory.RemoveMemberAsync(tenant, alice, Cancellation));
+        var response = await client.GetAsync(NotesOf(tenant), Cancellation);
+
+        Assert.Equal("tenant.member_not_found", repeated.Error.Code);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_membership_that_was_already_gone_when_ended_can_be_added_again_in_the_same_scope()
+    {
+        var alice = Subject();
+        var tenant = await Fixture.AddTenantAsync();
+
+        await Fixture.InDirectoryAsync(async directory =>
+        {
+            Assert.True((await directory.AddMemberAsync(tenant, alice, [TenancyFixture.Reader], Cancellation)).IsSuccess);
+            await DeleteMembershipRowAsync(tenant, alice);
+            Assert.Equal("tenant.member_not_found", (await directory.RemoveMemberAsync(tenant, alice, Cancellation)).Error.Code);
+            Assert.True((await directory.AddMemberAsync(tenant, alice, [TenancyFixture.Reader], Cancellation)).IsSuccess);
+        });
+
+        Assert.Equal(alice, Assert.Single(await MembersAsync(tenant)).Subject);
     }
 
     [Fact]
@@ -837,6 +869,24 @@ public abstract class TenancyScenarios<TFixture>(TFixture fixture) : IClassFixtu
         Assert.DoesNotContain(closed, notYet);
     }
 
+    [Fact]
+    public async Task A_cutoff_in_another_offset_is_the_same_moment()
+    {
+        var closed = await Fixture.AddTenantAsync();
+        var beforeClosing = TimeProvider.System.GetUtcNow();
+        await ChangeAsync(directory => directory.CloseAsync(closed, Cancellation));
+        var afterClosing = TimeProvider.System.GetUtcNow();
+        var istanbul = TimeSpan.FromHours(3);
+
+        var passed = await Fixture.InDirectoryAsync(directory =>
+            directory.ClosedBeforeAsync(afterClosing.AddSeconds(1).ToOffset(istanbul), Cancellation));
+        var notYet = await Fixture.InDirectoryAsync(directory =>
+            directory.ClosedBeforeAsync(beforeClosing.AddSeconds(-1).ToOffset(istanbul), Cancellation));
+
+        Assert.Contains(closed, passed);
+        Assert.DoesNotContain(closed, notYet);
+    }
+
     private static string Subject() => Guid.NewGuid().ToString();
 
     private Task ChangeAsync(Func<TenantDirectory, Task<Result>> change) =>
@@ -940,6 +990,16 @@ public abstract class TenancyScenarios<TFixture>(TFixture fixture) : IClassFixtu
         // Only names, quoted by the provider, go into the text; the values are parameters.
         var update = $"UPDATE {sql.Table("tenants")} SET {sql.Column("Status")} = {{0}} WHERE {sql.Column("Id")} = {{1}}";
         Assert.Equal(1, await store.Database.ExecuteSqlRawAsync(update, [(int)TenantStatus.Deleting, tenant], Cancellation));
+    }
+
+    // Ends a membership without the directory, which then has dropped nothing from the cache.
+    private async Task DeleteMembershipRowAsync(Guid tenant, string subject)
+    {
+        await using var scope = Fixture.Host.Services.CreateAsyncScope();
+        var store = scope.ServiceProvider.GetRequiredService<MultiTenancyDbContext>();
+        var sql = new PortableSql(store);
+        var delete = $"DELETE FROM {sql.Table("memberships")} WHERE {sql.Column("TenantId")} = {{0}} AND {sql.Column("Subject")} = {{1}}";
+        Assert.Equal(1, await store.Database.ExecuteSqlRawAsync(delete, [tenant, subject], Cancellation));
     }
 
     private Task<List<string>> TextsAsync(Guid? tenant) =>

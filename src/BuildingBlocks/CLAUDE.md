@@ -42,7 +42,9 @@ These are the NuGet packages a NovaCore host builds on (docs/plan/ANALYSIS.md §
   `OutboxInterceptor` adds the outbox rows in `SavingChanges`, which EF Core runs before it detects changes and saves,
   so they share the save's transaction and a retrying execution strategy replays them with the entities (R-068). It
   clears the entities' buffers in `SavedChanges` only: a failed save keeps them, and its retry skips the event ids whose
-  rows the context already tracks (R-144).
+  rows the context already tracks (R-144). It remembers which entity raised each row and detaches an unsaved row whose
+  entity the context no longer tracks; don't decide that by the buffer, which `SaveChanges(false)` has already cleared
+  when a rolled-back save is repeated.
   `AddCorePersistence` also registers `OutboxDispatcher` (a `BackgroundService`): a pass at startup, then every 5 seconds
   on a `PeriodicTimer` driven by `TimeProvider`. It reads each outbox in `Id` order in keyset batches, gives each message
   a DI scope for its handlers and records the finished handlers in `outbox_consumers` (key: the message's `Id` + the
@@ -61,7 +63,10 @@ These are the NuGet packages a NovaCore host builds on (docs/plan/ANALYSIS.md §
   EF Core keys its internal service provider by the singleton interceptors' instances, and an instance per host built
   one provider per host until `ManyServiceProvidersCreatedWarning` (R-130). The tenant convention also makes `TenantId` a concurrency
   token, so an `UPDATE`/`DELETE` matches the row's tenant too (a detached copy can't reach another tenant's row by its
-  key). `TenantData` (a singleton) deletes a tenant's rows from every module context, each in a scope of that tenant and
+  key). A changed owned entity leaves its owner's entry `Unchanged`, so `TenantWriteGuard` and
+  `AuditableEntityInterceptor` find that owner through `OwnedEntityChanges` (by the ownership's foreign key: the owner's
+  navigation no longer holds a removed one) and treat it as modified; a new rule about a saved row uses it too.
+  `TenantData` (a singleton) deletes a tenant's rows from every module context, each in a scope of that tenant and
   one transaction, dependents first, with the module's own filters off by their names.
 
 **Add-ons** (optional; they reference the core packages only, never another add-on, D-076 (2)):
@@ -78,6 +83,7 @@ life cycle, with no third-party library; it uses AspNetCore for the tenant resol
 ignores the scope's tenant, so every query in it names its tenant or subject; `TenantsOfAsync` answers for active tenants
 only, `MembershipsOfAsync` for every status (a rule about the person asks that one). No HTTP endpoint (D-076 (10)). A
 method that changes what a member may do drops the permission cache; `RenameAsync` doesn't, since no cache holds the name.
+`RemoveMemberAsync` drops it also when it finds no member: the first try of a repeated call may have committed.
 A new third-party integration becomes a new add-on, not a dependency of the core.
 
 `NovaCore.Identity.OpenIddict` owns `IdentityServerDbContext` but no migrations: it doesn't reference

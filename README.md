@@ -271,7 +271,8 @@ yeni varlıkta boş bırakılır). Başka bir şey gerekmez, `AddModuleDbContext
 - adlı bir sorgu filtresi (`TenantQueryFilter.Name`): sorgu yalnız kapsamın kurumunun satırlarını okur, kurum yoksa
   hiçbirini; `ExecuteUpdate`/`ExecuteDelete` de yalnız onlara ulaşır;
 - yazma koruması: yeni satır kapsamın kurumunu alır; başka kurumun satırını ekleyen, değiştiren ya da silen, bir satırı
-  başka kuruma taşıyan ya da kurumsuz kapsamda kurum satırı yazan kayıt `InvalidOperationException` atar; `TenantId`
+  başka kuruma taşıyan ya da kurumsuz kapsamda kurum satırı yazan kayıt `InvalidOperationException` atar (yalnız
+  satırın sahip olduğu bir owned entity değişse de); `TenantId`
   bir concurrency token'dır, `UPDATE`/`DELETE` satırı kurumuyla birlikte arar: başka kurumun satırını anahtarıyla adlayıp
   bu kurumu taşıyan kopuk bir kopya hiçbir şeyi değiştirmez, kayıt `DbUpdateConcurrencyException` atar;
 - parametresiz `IgnoreQueryFilters()` kurum varlığı olan context'te hata verir; modülün kendi adlı filtresini kapatmak
@@ -998,7 +999,7 @@ handler, tekrar teslime karşı iş anahtarıyla bir kayıt tutar ve onu değiş
 | **Validation** | .NET 10 yerleşik validation (`AddValidation`, DataAnnotations) | Her modül `AddModule`'de `services.AddValidation()` çağırır; kurallar request record'unda |
 | **Mapping** | Mapperly (source-gen) | `[Mapper]` statik partial sınıflar, EF-translatable `ProjectToDto` |
 | **Auth** | JWT doğrulama (`Jwt:Authority`) + OpenIddict/Identity sağlayıcı eklentisi + permission-based | bkz. [Güvenlik & Yetkilendirme](#güvenlik--yetkilendirme) |
-| **Auditing** | EF Core `SaveChangesInterceptor` | `AuditableEntityInterceptor` — CreatedBy/ModifiedAt merkezî |
+| **Auditing** | EF Core `SaveChangesInterceptor` | `AuditableEntityInterceptor` — CreatedBy/ModifiedAt merkezî; yalnız bir owned entity değişse de sahibi damgalanır |
 | **Domain event'ler** | Transactional outbox + `BackgroundService` | `OutboxInterceptor` aynı transaction'da yazar, `OutboxDispatcher` en az bir kez dağıtır (bkz. [Modüller Arası İletişim](#modüller-arası-iletişim)) |
 | **Rate limiting** | Yerleşik `AddRateLimiter` | İstemci (IPv4 adresi ya da IPv6 /64) bazlı fixed-window + `"strict"` adlı policy; e-posta gönderen anonim uçlarda alıcı adresi başına ayrıca bir sınır (`Identity:EmailLimit`); ikisinin 429'u da `Retry-After` taşır |
 | **Health** | Yerleşik Health Checks + `AddDbContextCheck` | `/health` (her modül DB'si, "ready" etiketi) + `/alive`, yalnızca Development |

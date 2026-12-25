@@ -72,6 +72,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tokens as before and answers 409.
 - Identity provider: wrong passwords and codes that overlap all count toward lockout. A count lost to a concurrent write
   of the account was dropped, so parallel guesses fit more than five tries before the account locked.
+- Outbox: an entity that is detached after a failed save no longer leaves its events behind. The next save of something
+  else on the same context wrote them, so handlers ran for an entity that was never saved.
+- Auditing: a save that adds, changes or removes only an owned entity (`OwnsOne`, `OwnsMany`, nested ones too) now stamps
+  the owner's `ModifiedAtUtc` and `ModifiedBy`. They kept the values of the last change of the owner's own columns.
 - Outbox dispatcher: on PostgreSQL a handler's exception whose message held a NUL or half a surrogate pair (also one the
   2000-character cut left) couldn't be recorded, so its message was tried forever and blocked every later one of the
   module. The recorded text now drops NULs and replaces lone halves with U+FFFD.
@@ -84,6 +88,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `new PaginationRequest(1)`. Both had page and size 0, so the query returned an empty page.
 - Multi-tenancy: two simultaneous `TenantDirectory.AddMemberAsync` calls for the same new member both succeed, and the
   member keeps the later call's roles. The second one threw `DbUpdateException`.
+- Multi-tenancy: `TenantDirectory.RemoveMemberAsync` drops the person's cached access also when it answers
+  `tenant.member_not_found`. A removal that was saved but whose answer got lost, or whose caller had left, kept that
+  access until `Cache:PermissionExpiration` passed, however often the call was repeated.
+- Multi-tenancy: `TenantDirectory.ClosedBeforeAsync` takes a cutoff in any offset on PostgreSQL. One whose offset wasn't
+  zero threw `ArgumentException`.
+- Tenant isolation: a save that adds, changes or removes only an owned entity (`OwnsOne`, `OwnsMany`, nested ones too) of
+  another tenant's row, or of any tenant's row in a scope without a tenant, is refused like a change of the row itself.
+  It was saved without an error when the row had been read across tenants.
 - Tenant isolation: a tenant entity whose model configures a query filter of its own under the tenant filter's name
   (`TenantQueryFilter.Name`) fails the model, as intended. The tenant filter silently replaced it, so the module's rule was
   lost; tenants stayed isolated.

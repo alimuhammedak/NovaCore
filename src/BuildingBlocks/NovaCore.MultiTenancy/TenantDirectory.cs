@@ -139,7 +139,11 @@ public sealed class TenantDirectory
         return Result.Success();
     }
 
-    /// <summary>Ends <paramref name="subject"/>'s membership of the tenant, effective on their next request.</summary>
+    /// <summary>
+    /// Ends <paramref name="subject"/>'s membership of the tenant, effective on their next request. A call that failed or
+    /// was cancelled may have ended it already: repeat it, and access that is still cached ends with it, also when the
+    /// answer is that there is no such member.
+    /// </summary>
     /// <param name="tenantId">The tenant.</param>
     /// <param name="subject">The member's subject.</param>
     /// <param name="cancellationToken">Cancels the save.</param>
@@ -152,17 +156,19 @@ public sealed class TenantDirectory
             .Where(membership => membership.TenantId == tenantId && membership.Subject == subject)
             .ExecuteDeleteAsync(cancellationToken)
             .ConfigureAwait(false);
-        if (removed == 0)
-            return Result.Failure(Error.NotFound(
-                "tenant.member_not_found", $"'{subject}' is not a member of tenant '{tenantId}'."));
 
+        // Also when no row was left to delete: a delete that committed without its answer arriving (a lost connection, a
+        // caller that left) finds none when it is repeated, and nothing below has run for it yet.
         // The bulk delete leaves a copy this scope tracks; a later AddMemberAsync would find it instead of the database.
         if (store.Memberships.Local.FirstOrDefault(membership =>
                 membership.TenantId == tenantId && string.Equals(membership.Subject, subject, StringComparison.Ordinal)) is { } tracked)
             store.Entry(tracked).State = EntityState.Detached;
 
         await cache.RemovePermissionsAsync(subject, cancellationToken).ConfigureAwait(false);
-        return Result.Success();
+        return removed > 0
+            ? Result.Success()
+            : Result.Failure(Error.NotFound(
+                "tenant.member_not_found", $"'{subject}' is not a member of tenant '{tenantId}'."));
     }
 
     /// <summary>
@@ -298,17 +304,21 @@ public sealed class TenantDirectory
     /// when it is the time of the call minus the retention. NovaCore schedules no deletion; the product runs it. A tenant
     /// whose deletion failed half way is among them, so the next run finishes it.
     /// </summary>
-    /// <param name="cutoff">The latest closing time to include, exclusive.</param>
+    /// <param name="cutoff">The latest closing time to include, exclusive, in any offset.</param>
     /// <param name="cancellationToken">Cancels the query.</param>
     /// <returns>The tenants' ids.</returns>
-    public async Task<IReadOnlyList<Guid>> ClosedBeforeAsync(DateTimeOffset cutoff, CancellationToken cancellationToken) =>
-        await store.Tenants
+    public async Task<IReadOnlyList<Guid>> ClosedBeforeAsync(DateTimeOffset cutoff, CancellationToken cancellationToken)
+    {
+        // PostgreSQL's timestamp with time zone takes a value in UTC only.
+        var cutoffUtc = cutoff.ToUniversalTime();
+        return await store.Tenants
             .Where(tenant => (tenant.Status == TenantStatus.Closed || tenant.Status == TenantStatus.Deleting)
-                             && tenant.StatusChangedOnUtc < cutoff)
+                             && tenant.StatusChangedOnUtc < cutoffUtc)
             .OrderBy(tenant => tenant.StatusChangedOnUtc)
             .Select(tenant => tenant.Id)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
+    }
 
     /// <summary>
     /// Deletes a closed tenant: its rows in every module context and the outbox messages its scopes saved

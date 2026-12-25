@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using NovaCore.Abstractions.Entities;
 using NovaCore.EntityFrameworkCore.MultiTenancy;
@@ -20,8 +21,9 @@ namespace NovaCore.EntityFrameworkCore.Messaging;
 /// request's, say), which their span continues.
 /// If the save fails, the entities keep their events and their rows stay in that context like the entity changes do: a
 /// retry on the same context writes each event once (a row already tracked for an event's id isn't added again), and an
-/// entity added to another context brings its events with it. A save that succeeds inside a transaction that is later
-/// rolled back has cleared them all the same.
+/// entity added to another context brings its events with it. The rows of an entity the context no longer tracks (detached
+/// after the failed save) go with it: a later save doesn't write them. A save that succeeds inside a transaction that is
+/// later rolled back has cleared the entities' events all the same.
 /// </summary>
 public sealed class OutboxInterceptor : SaveChangesInterceptor
 {
@@ -31,6 +33,10 @@ public sealed class OutboxInterceptor : SaveChangesInterceptor
     // The interceptor is one instance for every context (a singleton), so each saving context's raisers are kept here
     // from SavingChanges to SavedChanges; an entry goes with its context.
     private readonly ConditionalWeakTable<DbContext, List<Entity>> _saving = [];
+
+    // The entity that raised each row's event, for as long as the row lives. Its buffer can't tell: a save that accepts no
+    // changes (acceptAllChangesOnSuccess: false) clears it, and its rows are still to be written when the save is repeated.
+    private readonly ConditionalWeakTable<OutboxMessage, Entity> _raisers = [];
 
     /// <inheritdoc />
     public override InterceptionResult<int> SavingChanges(
@@ -90,8 +96,12 @@ public sealed class OutboxInterceptor : SaveChangesInterceptor
         _saving.Remove(context);
 
         // Entries runs DetectChanges, which starts tracking entities added through navigations: their events count too.
-        var raisers = context.ChangeTracker.Entries<Entity>()
+        var tracked = context.ChangeTracker.Entries().ToList();
+        DetachRowsOfUntrackedRaisers(tracked);
+
+        var raisers = tracked
             .Select(entry => entry.Entity)
+            .OfType<Entity>()
             .Where(entity => entity.DomainEvents.Count > 0)
             .ToList();
         if (raisers.Count == 0)
@@ -119,7 +129,7 @@ public sealed class OutboxInterceptor : SaveChangesInterceptor
             foreach (var domainEvent in entity.DomainEvents.Where(domainEvent => !written.Contains(domainEvent.EventId)))
             {
                 var eventType = domainEvent.GetType();
-                context.Add(new OutboxMessage
+                var message = new OutboxMessage
                 {
                     EventId = domainEvent.EventId,
                     Type = $"{eventType.FullName}, {eventType.Assembly.GetName().Name}",
@@ -127,10 +137,27 @@ public sealed class OutboxInterceptor : SaveChangesInterceptor
                     OccurredOnUtc = domainEvent.OccurredOnUtc,
                     TenantId = tenant,
                     TraceParent = traceParent
-                });
+                };
+                context.Add(message);
+                _raisers.Add(message, entity);
             }
         }
 
         _saving.AddOrUpdate(context, raisers);
+    }
+
+    // A failed save leaves its rows in the context. An entity detached since then is never saved, so neither is its event.
+    private void DetachRowsOfUntrackedRaisers(List<EntityEntry> tracked)
+    {
+        var unsaved = tracked.Where(entry => entry is { State: EntityState.Added, Entity: OutboxMessage }).ToList();
+        if (unsaved.Count == 0)
+            return;
+
+        var entities = tracked.Select(entry => entry.Entity).ToHashSet(ReferenceEqualityComparer.Instance);
+        foreach (var row in unsaved)
+        {
+            if (_raisers.TryGetValue((OutboxMessage)row.Entity, out var raiser) && !entities.Contains(raiser))
+                row.State = EntityState.Detached;
+        }
     }
 }
