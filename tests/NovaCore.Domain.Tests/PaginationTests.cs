@@ -66,6 +66,15 @@ public class PaginationTests
     }
 
     [Fact]
+    public void PagedList_without_a_page_size_has_no_pages()
+    {
+        var page = new PagedList<int>([], page: 1, pageSize: 0, totalCount: 10);
+
+        Assert.Equal(0, page.TotalPages);
+        Assert.False(page.HasNextPage);
+    }
+
+    [Fact]
     public void PagedList_map_preserves_metadata()
     {
         var page = new PagedList<int>([1, 2], page: 1, pageSize: 2, totalCount: 2);

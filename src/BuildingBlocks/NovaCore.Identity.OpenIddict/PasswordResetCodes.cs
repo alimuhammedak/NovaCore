@@ -40,7 +40,6 @@ internal sealed class PasswordResetCodes(
     TimeProvider timeProvider,
     ILogger<PasswordResetCodes> logger)
 {
-    public const int Digits = 8;
     public const int MaxTriesPerCode = 5;
     public const int MaxConsecutiveFailures = 100;
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(15);
