@@ -44,6 +44,8 @@
 | O-30 | İnceleme bulguları, OpenAPI ve araçlar: JSON Patch tek şema kalır, araç listesi `.config/`e taşınır (Dependabot yalnız orayı okur) | inceleme | ✅ `296a475` |
 | O-22 | Kapanış: şablon smoke testi, paket doğrulaması, coverage, branch'in kod incelemesi | hepsi | ✅ `8fe10a5` |
 | O-31 | Üçüncü tur: mutation testinin sağ kalanları, kullanılmayan kod, çalışan Api ile uçtan uca deneme; bulunan küçük boşlukların düzeltilmesi. 04:50 UTC sonrası, 06:30 UTC sonrası yeni iş yok | yeni | ✅ `6b8c0a0` |
+| O-32 | Dördüncü tur: kurum izolasyonu, outbox ve audit'te beş hata (yalnız owned entity değişen satır; kopan varlığın event'i; silinen üyenin önbellekteki erişimi; PostgreSQL'de UTC olmayan `cutoff`) | yeni | ✅ `95e36e0` |
+| O-33 | README rehberinin koda karşı denetimi: derlenmeyen iki örnek, yanlış `DELETE` yolu, eksik anonim uç listesi | yeni | ✅ `0c80ae8` |
 
 Düşenler: O-02 (kod iptali zaten geçiriyor), O-03 (hata değil), O-07 (O-06 ile birleşti).
 
@@ -95,6 +97,7 @@ Düşenler: O-02 (kod iptali zaten geçiriyor), O-03 (hata değil), O-07 (O-06 i
 - 03:36 O-22 bitti, bütün kapılar yeşil: paket doğrulaması (0.3.0'a karşı), Release build, coverage (satır %97,7, dal %86,1; taban yükseltildi), check-openapi 0 hata 6 uyarı, lisanslar, workflow lint, şablonun 8 birleşimi. 5 saatlik limit %85'te: 04:50 UTC'de sıfırlanana kadar yalnız makine işi (mutation testi, kullanılmayan kod taraması); sonra üçüncü denetim turu (O-31).
 - 03:44 O-31'in makine işi bitti (`88873d3`), tam test 1073/1073. Mutation skoru: Abstractions %79, Catalog %61, Payments %70 (yalnız Domain.Tests'e karşı); sağ kalanlar mesaj metinleri, eşdeğer değişiklikler ve Api testlerinin kapsadığı `StockReservation`; tek gerçek boşluk (`PageSize` 0) test edildi. Kullanılmayan kod: `PasswordResetCodes.Digits` silindi. Kalan: çalışan Api ile uçtan uca deneme, 04:50 UTC'den sonra.
 - 05:45 O-31 bitti (`6b8c0a0`, `9451b51`). Api gerçek SQL Server'a, şablondan üretilen proje gerçek PostgreSQL'e karşı uçtan uca denendi: kayıt, giriş, PKCE, 2FA, roller, davet, parola sıfırlama, ürün, ödeme, çıkış; Scalar sayfasından giriş gerçek tarayıcıda; veritabanı gidip gelince toparlanma; eksik ayarla üretim başlangıcı. İki gerçek boşluk bulundu ve kapatıldı: ödemenin 201 `Location`'ı hiçbir uca gitmiyordu (`GET /api/v1/payments/{id}` eklendi); üretilen host boşta bile günde modül başına yaklaşık 35.000 SQL logu yazıyordu. Tam test 1076/1076, bütün kapılar yeşil (coverage satır %97,8, dal %86,2; taban yükseltildi). Kendi container'larım silindi. Dördüncü ve son okuma turu başladı.
+- 06:20 Koşu bitti. O-32 ve O-33 bitti, üretim diff'i okundu; tam test 1205/1205, atlanan yok; bütün kapılar yeşil. Seçimler: kaydı başarısız olan varlığın outbox satırı, varlık context'ten koparılınca atılır (event tamponuna bakılmaz: `SaveChanges(false)` ile tekrarlanan transaction event kaybederdi). Kalan: kendi tablosundaki owned koleksiyon, kopuk graph ile (SONRAYA). Açık madde yok; hiçbir şey push edilmedi.
 
 ## Devam ederken
 
