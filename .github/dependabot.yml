@@ -13,6 +13,10 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    ignore:
+      # The tool's major is EF Core's: it moves with the planned .NET 11 migration, like the SDK below (D-102 (9)).
+      - dependency-name: dotnet-ef
+        update-types: ["version-update:semver-major"]
     groups:
       # EF Core, ASP.NET Core, Microsoft.Extensions and the dotnet-ef tool ship on one servicing version and are kept
       # aligned (F0.2), so their minor and patch updates arrive in one pull request. Majors come one by one. Dependabot
