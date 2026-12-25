@@ -15,17 +15,28 @@
 
 | # | Madde | Bulgu | Durum |
 |---|---|---|---|
-| O-00 | Derin inceleme (paralel okuyanlar), bulguları audit dosyasına işle, bu tabloyu yeniden sırala | hepsi | ⏳ |
+| O-00 | Derin inceleme | hepsi | ✅ |
 | O-01 | `CreatePayment` sığmayan tutarı 400 ile reddeder | G-02 | ✅ `3f190e9` |
-| O-02 | `/connect/*` istek iptalini geçirir | G-05 | ➖ gereksiz: kod zaten geçiriyor |
-| O-03 | Outbox: geri alınan transaction'da event kaybı | G-03 | ➖ hata değil: EF izleyicisiyle aynı davranış, belgeli |
-| O-04 | Outbox: düşen context için geri çekilme | G-04 | ⏳ |
-| O-05 | Dependabot güncellemeleri (postgres 19 hariç: ana sürüm) | G-09 | ⏳ |
-| O-06 | Arama jokerleri kaçırılır, sayfalama tek sıra tutar (O-07 ile tek commit: aynı sorgu) | G-06, G-07 | ✅ `84df6bf` |
+| O-06 | Arama jokerleri kaçırılır, sayfalama tek sıra tutar | G-06, G-07 | ✅ `84df6bf` |
+| O-04 | Outbox: düşen context geri çekilir (10, 20, 40, 60 sn) | G-04 | ✅ `94ec611` |
+| O-12 | Kimlik: kaybedilen kayıt başarı diye dönmez (rol silme, her yerden çık, 2FA) | G-14…G-16 | ⏳ |
+| O-13 | Kimlik: kilitlenme sayacı paralel denemede eksilmez | G-17 | ⏳ |
+| O-14 | Outbox: yazılamayan hata metni modülü tıkamaz | G-18 | ⏳ |
+| O-05 | Bağımlılıklar: Dependabot güncellemeleri tek seferde (postgres 19 hariç), codeql grubu, compose ana sürümleri yok sayılır | G-09, G-27 | ⏳ |
+| O-16 | Güvenlik testleri (önce üretim satırı bozulup testin yakaladığı görülür) | G-23 | ⏳ |
+| O-15 | Metinde NUL 400 döner | G-19 | ⏳ |
+| O-18 | `PaginationRequest` varsayılanları | G-20 | ⏳ |
+| O-19 | Eşzamanlı üye ekleme | G-21 | ⏳ |
 | O-08 | OpenAPI şema dönüştürücüleri | G-08 | ⏳ |
+| O-17 | Kalan test boşlukları | G-24 | ⏳ |
+| O-20 | Belge düzeltmeleri, ölü `Logging` bölümü | G-22, G-25 | ⏳ |
+| O-21 | Haftalık CI koşusu (repo ve şablon) | G-26 | ⏳ |
 | O-09 | `SECURITY.md` | G-10 | ⏳ |
 | O-10 | Şablon: Dependabot NuGet, `CompleteTodo` eşzamanlılığı | G-11, G-13 | ⏳ |
 | O-11 | Coverage toleransı tamsayıyla | G-12 | ⏳ |
+| O-22 | Kapanış: şablon smoke testi, paket doğrulaması, coverage, branch'in kod incelemesi | hepsi | ⏳ |
+
+Düşenler: O-02 (kod iptali zaten geçiriyor), O-03 (hata değil), O-07 (O-06 ile birleşti).
 
 ## Verilen kararlar
 
@@ -49,6 +60,7 @@
 - 22:21 O-01 ve O-06 bitti. Build 0 uyarı, tam test 929/929 (SQL Server ve PostgreSQL dahil, atlanan yok). Önce kırmızı: tutar, `%`, `_`, ürün sırası. Ödeme sırası ve `[` testlerinin kırmızısı görülmedi (SQLite'ta geçiyorlardı, gerçek veritabanında düzeltmeden önce koşulmadı).
 - 22:22 5 saatlik limit %98: 23:50 UTC'ye kadar duraklatıldı. Sıradaki: O-00.
 - 22:23 Kullanıcının 22:02 tarihli mesajı okundu: iş yerelde kalır. Branch o ana kadar GitHub'a push edilmişti (son push `44d9e37`); uzak branch silinmedi, karar kullanıcının.
+- 23:54 Limit sıfırlandı. Dört okuyan ve O-04 yazanı koştu; bulgular audit dosyasına işlendi, tablo yeniden sıralandı.
 
 ## Devam ederken
 
