@@ -36,6 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   request with one is `invalid_request`. The OpenAPI document shows the new patterns.
 - `new PaginationRequest()` and `default(PaginationRequest)` are page 1 of the default size, as documented, and equal to
   `new PaginationRequest(1)`. Both had page and size 0, so the query returned an empty page.
+- Multi-tenancy: two simultaneous `TenantDirectory.AddMemberAsync` calls for the same new member both succeed, and the
+  member keeps the later call's roles. The second one threw `DbUpdateException`.
 
 ## [0.3.0] - 2026-12-24
 

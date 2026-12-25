@@ -432,6 +432,36 @@ public abstract class TenancyScenarios<TFixture>(TFixture fixture) : IClassFixtu
     }
 
     [Fact]
+    public async Task Two_simultaneous_adds_of_one_member_both_succeed_and_the_later_ones_roles_stay()
+    {
+        var alice = Subject();
+        var tenant = await Fixture.AddTenantAsync();
+
+        // The other call finds no member either and saves first.
+        Fixture.StoreRace.RunBeforeNextSave(() => AddMemberAsync(tenant, alice, TenancyFixture.Reader));
+        await AddMemberAsync(tenant, alice, TenancyFixture.Writer);
+
+        var member = Assert.Single(await MembersAsync(tenant, scopeTenant: null));
+        Assert.Equal(alice, member.Subject);
+        Assert.Equal([TenancyFixture.Writer], member.Roles);
+    }
+
+    [Fact]
+    public async Task An_add_that_fails_for_another_reason_still_throws()
+    {
+        var tenant = await Fixture.AddTenantAsync();
+
+        // The tenant goes between the check and the save, so the membership's foreign key fails.
+        Fixture.StoreRace.RunBeforeNextSave(() => Fixture.InDirectoryAsync(async directory =>
+        {
+            Assert.True((await directory.CloseAsync(tenant, Cancellation)).IsSuccess);
+            Assert.True((await directory.DeleteAsync(tenant, Cancellation)).IsSuccess);
+        }));
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => AddMemberAsync(tenant, Subject(), TenancyFixture.Writer));
+    }
+
+    [Fact]
     public async Task The_tenants_of_a_subject_are_its_active_memberships_with_their_roles_by_name()
     {
         var alice = Subject();

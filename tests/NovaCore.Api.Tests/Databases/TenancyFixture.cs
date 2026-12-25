@@ -44,6 +44,9 @@ public abstract class TenancyFixture : IAsyncLifetime
 
     private CoreWebTestHost? _host;
 
+    /// <summary>Lets a test change the tenancy store between another call's read and its save.</summary>
+    public TenancyStoreRace StoreRace { get; } = new();
+
     internal TestDatabase Database { get; private set; } = new("a database", null, "not initialized");
 
     /// <summary>The host; skips the calling test without Docker, as every use of the fixture does.</summary>
@@ -76,7 +79,7 @@ public abstract class TenancyFixture : IAsyncLifetime
             builder.AddCorePersistence();
             builder.Services.AddModuleDatabase((_, options) => UseDatabase(options, connectionString));
             builder.Services.AddModuleDbContext<NotesDbContext>(NotesDbContext.Schema, (_, _) => { });
-            builder.Services.AddModuleDbContext<MultiTenancyDbContext>(MultiTenancyDbContext.Schema, (_, _) => { });
+            builder.Services.AddModuleDbContext<MultiTenancyDbContext>(MultiTenancyDbContext.Schema, (_, options) => options.AddInterceptors(StoreRace));
             builder.Services.AddSingleton<NoteHandlings>();
             builder.Services.AddScoped<IDomainEventHandler<NoteAdded>, ReadTheTenantsNotes>();
         });

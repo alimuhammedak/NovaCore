@@ -113,10 +113,27 @@ public sealed class TenantDirectory
 
         var membership = await store.Memberships.FindAsync([tenantId, subject], cancellationToken).ConfigureAwait(false);
         if (membership is null)
-            store.Memberships.Add(new TenantMembership { TenantId = tenantId, Subject = subject, Roles = [.. roles] });
-        else
+        {
+            var added = store.Memberships.Add(new TenantMembership { TenantId = tenantId, Subject = subject, Roles = [.. roles] });
+            try
+            {
+                await store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (DbUpdateException)
+            {
+                // A concurrent call may have added the member after the read above: then this one sets the member's roles.
+                added.State = EntityState.Detached;
+                membership = await store.Memberships.FindAsync([tenantId, subject], cancellationToken).ConfigureAwait(false);
+                if (membership is null)
+                    throw;
+            }
+        }
+
+        if (membership is not null)
+        {
             membership.Roles = [.. roles];
-        await store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
 
         await cache.RemovePermissionsAsync(subject, cancellationToken).ConfigureAwait(false);
         return Result.Success();
