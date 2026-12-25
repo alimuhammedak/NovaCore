@@ -73,5 +73,5 @@ temporary one): a deep path pushes a native library past MAX_PATH. CI runs the s
 (`template-smoke` job), which then lints the generated projects' `.github` with `eng/lint-workflows.sh` (actionlint,
 zizmor). The content's workflow pins its actions to the same commit SHAs as the repository's workflows
 (`WorkflowPinTests`): when Dependabot updates the repository's, update `content/novacore/.github/workflows/ci.yml` too.
-The content's `.github/dependabot.yml` keeps a generated project's pins up to date. The generated project's own CI
+The content's `.github/dependabot.yml` keeps a generated project's pins and NuGet packages up to date. The generated project's own CI
 isn't run by the smoke test: after changing that workflow, run its steps in a generated project.

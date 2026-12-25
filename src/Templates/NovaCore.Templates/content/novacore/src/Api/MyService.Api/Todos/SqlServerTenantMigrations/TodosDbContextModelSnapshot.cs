@@ -37,6 +37,7 @@ namespace MyService.Api.Todos.Migrations
                         .HasColumnType("nvarchar(256)");
 
                     b.Property<bool>("IsCompleted")
+                        .IsConcurrencyToken()
                         .HasColumnType("bit");
 
                     b.Property<DateTimeOffset?>("ModifiedAtUtc")

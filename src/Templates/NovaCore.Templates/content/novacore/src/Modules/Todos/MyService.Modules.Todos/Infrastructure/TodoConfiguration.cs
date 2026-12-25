@@ -12,6 +12,11 @@ internal sealed class TodoConfiguration : IEntityTypeConfiguration<Todo>
         builder.HasKey(t => t.Id);
 
         builder.Property(t => t.Title).HasMaxLength(200).IsRequired();
+
+        // A concurrency token: an update or delete of a todo whose IsCompleted changed after it was read fails
+        // (DbUpdateConcurrencyException), so of two requests that complete it at once only one succeeds. It is a column
+        // the entity sets itself, so every database provider supports it.
+        builder.Property(t => t.IsCompleted).IsConcurrencyToken();
         builder.Property(t => t.CreatedBy).HasMaxLength(256);
         builder.Property(t => t.ModifiedBy).HasMaxLength(256);
 

@@ -1,7 +1,27 @@
-# Dependabot keeps the commit SHAs the workflows pin their actions to up to date. Each update waits 7 days after its
-# release (cooldown): a compromised release is usually pulled within days.
+# Dependabot keeps the NuGet packages (Directory.Packages.props) and the commit SHAs the workflows pin their actions to up
+# to date. Each update waits 7 days after its release (cooldown): a compromised release is usually pulled within days.
+# The packages all come from nuget.org, so no registry or token is configured.
 version: 2
 updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    # A package joins the first group it matches. Outside novacore a major update comes in a pull request of its own.
+    groups:
+      # One property (NovaCoreVersion) sets every BMD.NovaCore package's version, so they always move together.
+      novacore:
+        patterns: ["BMD.NovaCore.*"]
+      # EF Core, ASP.NET Core and the dotnet-ef tool ship on one servicing version.
+      microsoft:
+        patterns: ["Microsoft.*", "System.*", "dotnet-ef"]
+        update-types: [minor, patch]
+      others:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
