@@ -4,7 +4,9 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.JsonPatch.SystemTextJson;
 using Xunit;
+using AnyPatchDocument = Microsoft.AspNetCore.JsonPatch.SystemTextJson.JsonPatchDocument;
 
 namespace NovaCore.Api.Tests.Integration;
 
@@ -105,6 +107,25 @@ public sealed class OpenApiSchemaTests
         Assert.Equal(("CreateNoteRequest2", "nested"), RequestSchema(document, "/e"));
     }
 
+    // The framework gives every JSON Patch document type one name on purpose: a patch looks the same whatever it changes. It
+    // knows them by their namespace and name, so the stand-ins below take the place of the package's types.
+    [Fact]
+    public async Task JSON_Patch_documents_share_one_schema()
+    {
+        await using var host = await CoreWebTestHost.StartAsync(app =>
+        {
+            app.MapPost("/a", (JsonPatchDocument<CreateNoteRequest> request) => TypedResults.Ok(request.Operations));
+            app.MapPost("/b", (JsonPatchDocument<Labelled> request) => TypedResults.Ok(request.Operations));
+            app.MapPost("/c", (AnyPatchDocument request) => TypedResults.Ok(request.Operations));
+            app.MapPost("/d", (NotePatch request) => TypedResults.Ok(request.Operations));
+            app.MapPost("/own", (JsonPatchDocument request) => TypedResults.Ok(request.Own));
+        });
+        using var document = await DocumentAsync(host);
+
+        Assert.All(["/a", "/b", "/c", "/d"], path => Assert.Equal("JsonPatchDocument", RequestReference(document, path)));
+        Assert.Equal(("JsonPatchDocument2", "own"), RequestSchema(document, "/own"));
+    }
+
     // One type under one name, nullable or not.
     [Fact]
     public async Task A_nullable_value_type_shares_the_schema_of_its_type()
@@ -194,6 +215,11 @@ public static class CreateNote
 {
     public sealed record Request(string Nested);
 }
+
+/// <summary>A product's own type, which only shares the name.</summary>
+public sealed record JsonPatchDocument(string Own);
+
+public sealed record NotePatch(IReadOnlyList<string> Operations) : JsonPatchDocument<CreateNoteRequest>(Operations);
 
 public static class Note
 {

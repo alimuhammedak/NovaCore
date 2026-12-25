@@ -82,7 +82,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - OpenAPI document: two different types whose schema names came out the same (`CreateTodoRequest` and
   `CreateTodo.Request`, or types of two namespaces) no longer share one schema, which documented an operation with the
   other's body: the first keeps the name, the next one gets a number (`CreateTodoRequest2`). A type nested in a generic
-  type has a valid schema name (no backtick). Other names don't change.
+  type has a valid schema name (no backtick). Other names don't change, and all JSON Patch documents still share one schema.
 - OpenAPI document: an integer parameter with a route constraint (`{id:int}`) shows its type's range, and a `[Range]`
   wider than the type no longer hides it.
 - OpenAPI document: a `[Required]` string with a `[RegularExpression]` shows both rules (`[Required]`'s in `allOf`), and a
