@@ -84,8 +84,7 @@ public sealed class IdentityServerTestHost : IAsyncDisposable
             // DateTimeOffset as UTC ticks, which SQLite can compare (UtcTicksModelCustomizer): the invitation's end is checked in SQL.
             builder.Services.AddModuleDatabase((_, db) =>
                 db.UseSqlite(connection.ConnectionString).ReplaceService<IModelCustomizer, UtcTicksModelCustomizer>());
-            builder.Services.AddModuleDbContext<IdentityServerDbContext>(IdentityServerDbContext.Schema,
-                (provider, db) => db.AddInterceptors(provider.GetRequiredService<AuditableEntityInterceptor>()));
+            builder.Services.AddModuleDbContext<IdentityServerDbContext>(IdentityServerDbContext.Schema, (_, _) => { });
 
             // JwtBearer reads the authority's metadata and keys from this very server (docs/plan/RESEARCH.md R-056).
             builder.Services.Configure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme,

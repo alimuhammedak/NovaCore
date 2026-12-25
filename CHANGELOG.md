@@ -43,6 +43,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Dependabot finds the tools (`dotnet-ef`, `nuget-license`) only there; move the file in an existing project to get their
   updates. The `dotnet tool` commands stay the same.
 - OpenTelemetry packages 1.22.0 (`BMD.NovaCore.OpenTelemetry`).
+- **Behaviour change:** `AddModuleDbContext` adds `AuditableEntityInterceptor` to every module context itself, as it
+  does the outbox and tenant isolation: a module that forgot the line saved its rows with empty stamps and no error.
+  Remove `options.AddInterceptors(services.GetRequiredService<AuditableEntityInterceptor>())` from the modules; one
+  that keeps it still has the interceptor once. A context that left it out on purpose gets its `IAuditableEntity` rows
+  stamped from now on. A host without an `ICurrentUser` (a worker) stamps `system` instead of failing.
 
 ### Fixed
 

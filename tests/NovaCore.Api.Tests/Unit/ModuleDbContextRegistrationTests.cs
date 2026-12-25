@@ -1,8 +1,11 @@
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using NovaCore.Abstractions.Entities;
 using NovaCore.Abstractions.Identity;
 using NovaCore.EntityFrameworkCore.Messaging;
 using NovaCore.EntityFrameworkCore.Persistence;
@@ -22,18 +25,48 @@ public class ModuleDbContextRegistrationTests
     [Fact]
     public void A_module_DbContext_gets_the_audit_interceptor_without_AddCorePersistence()
     {
-        // Every module adds AuditableEntityInterceptor to its DbContext options. AddModuleDbContext registers it itself,
-        // so a host that has not called AddCorePersistence (or calls it later) cannot fail on the first query.
+        var services = new ServiceCollection()
+            .AddScoped<ICurrentUser, AnonymousUser>()
+            .AddModuleDatabase((_, options) => options.UseSqlite("DataSource=:memory:"))
+            .AddModuleDbContext<SampleDbContext>("sample", (_, _) => { });
+
+        Assert.Single(InterceptorsOf(services).OfType<AuditableEntityInterceptor>());
+    }
+
+    [Fact]
+    public void A_module_that_still_adds_the_audit_interceptor_itself_has_it_once()
+    {
+        // The line every module needed until 0.3.1.
         var services = new ServiceCollection()
             .AddScoped<ICurrentUser, AnonymousUser>()
             .AddModuleDatabase((_, options) => options.UseSqlite("DataSource=:memory:"))
             .AddModuleDbContext<SampleDbContext>("sample", (provider, options) => options
                 .AddInterceptors(provider.GetRequiredService<AuditableEntityInterceptor>()));
 
-        using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
-        using var scope = provider.CreateScope();
+        Assert.Single(InterceptorsOf(services).OfType<AuditableEntityInterceptor>());
+    }
 
-        Assert.NotNull(scope.ServiceProvider.GetRequiredService<SampleDbContext>());
+    [Fact]
+    public async Task A_host_without_a_current_user_stamps_system()
+    {
+        // A worker has no AddCoreWeb, which registers ICurrentUser.
+        await using var connection = new SqliteConnection("DataSource=:memory:");
+        await connection.OpenAsync(TestContext.Current.CancellationToken);
+        var services = new ServiceCollection()
+            .AddLogging()
+            .AddModuleDatabase((_, options) => options.UseSqlite(connection))
+            .AddModuleDbContext<SampleDbContext>("sample", (_, _) => { });
+        await using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+        await using var scope = provider.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<SampleDbContext>();
+        await context.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken);
+
+        var row = new SampleRow();
+        context.Add(row);
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal("system", row.CreatedBy);
+        Assert.NotEqual(default, row.CreatedAtUtc);
     }
 
     [Fact]
@@ -42,8 +75,7 @@ public class ModuleDbContextRegistrationTests
         var services = new ServiceCollection()
             .AddScoped<ICurrentUser, AnonymousUser>()
             .AddModuleDatabase((_, options) => options.UseSqlite("DataSource=:memory:"))
-            .AddModuleDbContext<SampleDbContext>("sample", (provider, options) => options
-                .AddInterceptors(provider.GetRequiredService<AuditableEntityInterceptor>()));
+            .AddModuleDbContext<SampleDbContext>("sample", (_, _) => { });
 
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         using var scope = provider.CreateScope();
@@ -111,7 +143,23 @@ public class ModuleDbContextRegistrationTests
         }
     }
 
-    private sealed class SampleDbContext(DbContextOptions<SampleDbContext> options) : DbContext(options);
+    private static List<IInterceptor> InterceptorsOf(IServiceCollection services)
+    {
+        using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+        using var scope = provider.CreateScope();
+        return scope.ServiceProvider.GetRequiredService<SampleDbContext>().GetService<IDbContextOptions>()
+            .FindExtension<CoreOptionsExtension>()!.Interceptors!.ToList();
+    }
+
+    private sealed class SampleDbContext(DbContextOptions<SampleDbContext> options) : DbContext(options)
+    {
+        public DbSet<SampleRow> Rows => Set<SampleRow>();
+    }
+
+    private sealed class SampleRow : AuditableEntity<Guid>
+    {
+        public SampleRow() => Id = Guid.CreateVersion7();
+    }
 
     private sealed class AnonymousUser : ICurrentUser
     {

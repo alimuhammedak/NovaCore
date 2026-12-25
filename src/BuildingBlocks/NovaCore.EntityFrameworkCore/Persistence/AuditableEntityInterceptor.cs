@@ -7,7 +7,7 @@ namespace NovaCore.EntityFrameworkCore.Persistence;
 
 /// <summary>
 /// Stamps <see cref="IAuditableEntity"/> rows with who/when on every save, in one place, so no
-/// handler ever has to remember to set CreatedBy/ModifiedAt. Wire it into each module's DbContext.
+/// handler ever has to remember to set CreatedBy/ModifiedAt. <c>AddModuleDbContext</c> adds it to every module context.
 /// A save that adds, changes or removes only an entity the row owns (<c>OwnsOne</c>, <c>OwnsMany</c>, nested ones too)
 /// modifies the row. The time comes from the injected <see cref="TimeProvider"/>. "Who" is the caller's subject
 /// (<see cref="ICurrentUser.UserId"/>, the token's <c>sub</c>), or <c>system</c> without a caller: the subject never

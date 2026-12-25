@@ -42,8 +42,7 @@ builder.Services.AddModuleDatabase((services, db) => db.UseNpgsql(
 // The OpenID Connect provider issuing the tokens Jwt:Authority points at: this host. Its store is a context of the
 // database above, with its migrations in Identity/Migrations. After AddCorePersistence, so migrations run before seeding.
 builder.AddCoreIdentityServer();
-builder.Services.AddModuleDbContext<IdentityServerDbContext>(IdentityServerDbContext.Schema,
-    (services, db) => db.AddInterceptors(services.GetRequiredService<AuditableEntityInterceptor>()));
+builder.Services.AddModuleDbContext<IdentityServerDbContext>(IdentityServerDbContext.Schema, (_, _) => { });
 #else
 #if (multitenancy)
 // The tokens come from an external OpenID Connect provider (Jwt:Authority). Permissions are resolved on the server, never

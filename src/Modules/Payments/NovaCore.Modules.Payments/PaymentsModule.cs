@@ -24,9 +24,8 @@ public sealed class PaymentsModule : IModule
 
     public IServiceCollection AddModule(IServiceCollection services, IConfiguration configuration)
     {
-        // The database is the host's choice (AddModuleDatabase); the module brings its schema and its interceptors.
-        services.AddModuleDbContext<PaymentsDbContext>(PaymentsDbContext.Schema, (serviceProvider, options) =>
-            options.AddInterceptors(serviceProvider.GetRequiredService<AuditableEntityInterceptor>()));
+        // The database is the host's choice (AddModuleDatabase); the module brings its schema.
+        services.AddModuleDbContext<PaymentsDbContext>(PaymentsDbContext.Schema, (_, _) => { });
 
         services.AddPermissionDefinitions<PaymentsPermissionProvider>();
 

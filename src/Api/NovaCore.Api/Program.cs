@@ -33,8 +33,7 @@ builder.Services.AddModuleDatabase((services, db) => db.UseSqlServer(
 // The OpenID Connect provider (add-on), issuing the tokens Jwt:Authority points at. Its store is a context of this
 // host's database. After AddCorePersistence, so migrations run before its seeding.
 builder.AddCoreIdentityServer();
-builder.Services.AddModuleDbContext<IdentityServerDbContext>(IdentityServerDbContext.Schema,
-    (services, db) => db.AddInterceptors(services.GetRequiredService<AuditableEntityInterceptor>()));
+builder.Services.AddModuleDbContext<IdentityServerDbContext>(IdentityServerDbContext.Schema, (_, _) => { });
 
 // Multi-tenancy (add-on): a request under /api/v1/tenants/{tenant} works in that tenant only when the caller is a member
 // of it and it is active. Its store is a context of this host's database. No module here has tenant entities.

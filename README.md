@@ -819,7 +819,7 @@ builder.Services.AddModuleDatabase((services, db) => db.UseSqlServer(/* bağlant
 
 // Kimlik sağlayıcı (eklenti): Jwt:Authority'nin gösterdiği token'ları üretir; store'u host'un veritabanında
 builder.AddCoreIdentityServer();
-builder.Services.AddModuleDbContext<IdentityServerDbContext>(IdentityServerDbContext.Schema, /* interceptor'lar */);
+builder.Services.AddModuleDbContext<IdentityServerDbContext>(IdentityServerDbContext.Schema, (_, _) => { });
 
 // Çok kiracılılık (eklenti): kurumlar ve üyelikler; store'u host'un veritabanında
 builder.AddCoreMultiTenancy();
@@ -862,9 +862,8 @@ public sealed class OrdersModule : IModule
 
     public IServiceCollection AddModule(IServiceCollection services, IConfiguration configuration)
     {
-        // Veritabanını host seçer (AddModuleDatabase); modül şemasını ve interceptor'larını verir.
-        services.AddModuleDbContext<OrdersDbContext>(OrdersDbContext.Schema,
-            (sp, o) => o.AddInterceptors(sp.GetRequiredService<AuditableEntityInterceptor>()));
+        // Veritabanını host seçer (AddModuleDatabase); modül şemasını verir. Audit damgası ve outbox kendiliğinden gelir.
+        services.AddModuleDbContext<OrdersDbContext>(OrdersDbContext.Schema, (_, _) => { });
         services.AddValidation();   // .NET 10 validation; generator yalnızca bu çağrının assembly'sini kapsar
         return services;
     }

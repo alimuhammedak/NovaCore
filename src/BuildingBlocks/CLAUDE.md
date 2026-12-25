@@ -32,7 +32,8 @@ These are the NuGet packages a NovaCore host builds on (docs/plan/ANALYSIS.md §
   every module context: provider, connection, migrations assembly; options, so a later call replaces it, and
   `ValidateOnStart` stops a host without one), `AddModuleDbContext(schema, configure)` (the migration history in the
   module's schema, set through the provider's `RelationalOptionsExtension` because the provider's own builder is the
-  host's; also a "ready"-tagged `AddDbContextCheck` per context, and the `OutboxInterceptor` on every module context), `AddOutbox()` (maps a module's
+  host's; also a "ready"-tagged `AddDbContextCheck` per context, and the `OutboxInterceptor` and the `AuditableEntityInterceptor` on every module context, the latter once
+  when a module still adds it; a host without an `ICurrentUser` stamps `system`), `AddOutbox()` (maps a module's
   `outbox_messages` and `outbox_consumers`), `AddCorePersistence` (`AuditableEntityInterceptor`,
   `DatabaseMigrationService`, which migrates only when `Database:ApplyMigrations` is true, and the outbox dispatcher).
   The dispatcher resolves and invokes the handlers of an event type through a `DomainEventHandlerInvoker<TEvent>` built
