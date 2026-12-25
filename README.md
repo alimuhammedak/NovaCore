@@ -597,7 +597,7 @@ Açılınca tarayıcı **Scalar API arayüzünü** (`/scalar/v1`) açar. Bağlan
 |---|---|
 | `GET /health` | Readiness: tüm health check'ler, her modülün DB bağlantısı dahil (yalnızca Development) |
 | `GET /alive` | Liveness: yalnızca "live" etiketli (yalnızca Development) |
-| `GET /openapi/v1.json` | OpenAPI 3.1 dokümanı |
+| `GET /openapi/v1.json` | OpenAPI 3.1 dokümanı (yalnızca Development) |
 | `/scalar/v1` | Scalar API arayüzü (yalnızca Development) |
 | `/connect/authorize` · `token` · `revoke` · `endsession` | OpenID Connect sağlayıcı: Authorization Code + PKCE, refresh, client credentials (bkz. [Güvenlik](#güvenlik--yetkilendirme)) |
 | `/account/login` · `forgot-password` | Sağlayıcının giriş sayfası (gerekirse 2FA adımı) ve parola sıfırlama |
@@ -819,6 +819,10 @@ builder.Services.AddModuleDatabase((services, db) => db.UseSqlServer(/* bağlant
 builder.AddCoreIdentityServer();
 builder.Services.AddModuleDbContext<IdentityServerDbContext>(IdentityServerDbContext.Schema, /* interceptor'lar */);
 
+// Çok kiracılılık (eklenti): kurumlar ve üyelikler; store'u host'un veritabanında
+builder.AddCoreMultiTenancy();
+builder.Services.AddModuleDbContext<MultiTenancyDbContext>(MultiTenancyDbContext.Schema, (_, _) => { });
+
 // Modüller: açık kayıt; endpoint'ler bu sırayla bağlanır
 builder.AddModule<CatalogModule>();
 builder.AddModule<PaymentsModule>();
@@ -854,7 +858,7 @@ public sealed class OrdersModule : IModule
 {
     public string Name => "Orders";
 
-    public IServiceCollection AddModule(IServiceCollection services, IConfiguration config)
+    public IServiceCollection AddModule(IServiceCollection services, IConfiguration configuration)
     {
         // Veritabanını host seçer (AddModuleDatabase); modül şemasını ve interceptor'larını verir.
         services.AddModuleDbContext<OrdersDbContext>(OrdersDbContext.Schema,
@@ -910,9 +914,9 @@ Catalog modülünün kendisine değil. `CreatePayment`, ürünü `IProductCatalo
 
 ```csharp
 var product = await catalog.GetProductAsync(request.ProductId, ct);  // in-process, DB sınırını aşmadan
-if (product is null)             return Error.NotFound(...);
-if (!product.IsActive)           return Error.Validation(...);
-if (product.Stock < request.Qty) return Error.Conflict(...);
+if (product is null)                  return Result.Failure<Response>(Error.NotFound(...));
+if (!product.IsActive)                return Result.Failure<Response>(Error.Validation(...));
+if (product.Stock < request.Quantity) return Result.Failure<Response>(Error.Conflict(...));
 ```
 
 Bu, ileride bir modülü mikroservise ayırmayı ucuz tutar: contract aynı kalır, çağrı in-process'ten
@@ -1114,8 +1118,9 @@ Keycloak kullanıcıları için bir `IPermissionResolver` kaydeder.
 - **Varsayılan kapalı:** yetki meta verisi olmayan bir uç ve hiçbir uca eşleşmeyen istek kimlik doğrulama ister
   (`FallbackPolicy = RequireAuthenticatedUser`, MS'in "tercih edilen yol" dediği yöntem). `RequirePermission`'ı unutulan
   bir uç böylece herkese açılmaz (OWASP API5). Anonim olması gereken uç bunu `AllowAnonymous()` ile söyler: kimlik
-  sağlayıcının `/connect/*` uçları, giriş ve parola sıfırlama sayfaları, kayıt ve e-posta onayı, health uçları,
-  OpenAPI belgesi ve Scalar.
+  sağlayıcının `/connect/*` uçları, giriş ve parola sıfırlama sayfaları (`/account/*`), kayıt ve e-posta onayı,
+  `/api/v1/auth/session/*`, `/api/v1/auth/password/*` ve `/api/v1/auth/invitations/*`, health uçları, OpenAPI belgesi
+  ve Scalar.
   Bir sonucu: anonim istek tanımsız bir yolda 404, anonim bir uçta bile yanlış metotta 405 ve yanlış içerik türünde 415
   yerine 401 alır (framework bu cevapları yetki meta verisi olmayan kendi ucuyla verir).
 - `RequirePermissionAttribute` (`AuthorizeAttribute` + `IAuthorizationRequirementData`) kendi `PermissionRequirement`'ını
@@ -1157,7 +1162,7 @@ geçerdi. 2FA'sı açık son admin rolünü kaybedemez (409).
 | `POST /api/v1/auth/change-password` | Parola değiştir (tüm oturumları iptal eder) |
 | `POST /api/v1/auth/2fa/setup` · `enable` · `disable` | TOTP iki-faktör; üçü de mevcut parolayı ister (`enable`/`disable` ayrıca kodu). 2FA açıkken `setup` 409 döner (anahtar gizli kalır), `enable` yeni kurtarma kodları verir. Açma ve kapama bütün oturumları bitirir. Hesabı aynı anda başka bir istek yazdıysa üçü de `409` döner, hiçbir şey değişmez |
 | `GET /api/v1/admin/users` · `roles` · `permissions` | Listeleme (permission korumalı) |
-| `POST·DELETE /api/v1/admin/users/{id}/roles` | Rol ata/kaldır (`identity:users:manage`; `Administrator` ve `identity:*` izni taşıyan roller için ayrıca `identity:roles:manage`, son admin korunur). İzinler hemen yeniden çözülür, kullanıcının oturumları biter; kaldırma başka bir yazmayla çakışırsa `409`, rol kalır |
+| `POST /api/v1/admin/users/{id}/roles` · `DELETE /api/v1/admin/users/{id}/roles/{role}` | Rol ata/kaldır (`identity:users:manage`; `Administrator` ve `identity:*` izni taşıyan roller için ayrıca `identity:roles:manage`, son admin korunur). İzinler hemen yeniden çözülür, kullanıcının oturumları biter; kaldırma başka bir yazmayla çakışırsa `409`, rol kalır |
 
 ### Ek sertleştirme
 - **Reverse proxy arkasında:** `UseCoreWeb` pipeline'ın başında `UseForwardedHeaders`'ı çalıştırır. Yalnızca
@@ -1257,7 +1262,7 @@ sağlayıcının `IdentityServerDbContext`'i (`identity` şeması) eklenti paket
 uygulanır. Her modül şemasında outbox tabloları da vardır: `outbox_messages` ve `outbox_consumers`.
 
 **Migration'lar host'ta:** migration'lar sağlayıcıya özgüdür (EF Core her sağlayıcı için ayrı bir set ister), bu yüzden
-seçilen sağlayıcının setini host tutar: `src/Api/NovaCore.Api/{Catalog,Payments,Identity}/Migrations`, her biri için de
+seçilen sağlayıcının setini host tutar: `src/Api/NovaCore.Api/{Catalog,Payments,Identity,MultiTenancy}/Migrations`, her biri için de
 bir design-time factory (ortak `DesignTimeDatabase`). Design-time ile çalışma zamanının aynı sağlayıcıyı, migration'ları
 ve geçmiş tablosunu kullandığını SQL Server katmanındaki bir test doğrular.
 
