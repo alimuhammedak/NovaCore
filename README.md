@@ -622,6 +622,9 @@ kiracılılık seçeneklerinin sekiz bileşimiyle proje üretip derler ve test e
 ### CI, tedarik zinciri ve güvenlik taramaları
 
 Repo public'tir (DECISIONS D-042). Kararlar D-048, D-051 ve D-052'de; kaynaklar `docs/plan/RESEARCH.md` R-094…R-098'de.
+`ci.yml` push ve pull request dışında her pazartesi 04:23 UTC'de de koşar (üretilen projeninki de): iki push arasında
+yayımlanan bir güvenlik uyarısı böylece fark edilir. Haftalık koşuda `api-contract`, `package-validation`, `secret-scan`
+ve `sonar` atlanır.
 
 | Ne | Nerede | Not |
 |---|---|---|
