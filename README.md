@@ -313,8 +313,8 @@ handler'ları kurumsuz çalışır (kurum satırları görünmez). Span'ler `Add
 context'indeki satırlarını (`TenantData`: context başına tek transaction, bağımlı önce), outbox mesajlarını, üyeliklerini
 ve kurumun kendisini siler. Kurumu önce tek bir koşullu güncellemeyle `Deleting` yapar, durum geçişleri de koşulludur:
 silmeyle yarışan bir yeniden açılış ya önce gelir (silme reddedilir) ya da reddedilir. Yarıda kalan çağrı kurumu
-`Deleting`'de bırakır, `ClosedBeforeAsync` onu da döndürür; tekrarlanan çağrı bitirir. Sınırlar: TPT ile eşlenmiş kurum varlığı silinemez (toplu
-silme tek tabloya etki eder); kurum varlığı olmayan bir tipin kurum satırına işaret eden satırı, FK'si cascade değilse
+`Deleting`'de bırakır, `ClosedBeforeAsync` onu da döndürür; tekrarlanan çağrı bitirir. Sınırlar: TPT ya da TPC ile eşlenmiş kurum varlığı silinemez,
+çağrı hata verir (toplu silme tek tabloya etki eder); kurum varlığı olmayan bir tipin kurum satırına işaret eden satırı, FK'si cascade değilse
 silmeyi durdurur. Saklama süresini ve zamanlamayı ürün seçer (yasal gereklilik); NovaCore zamanlamaz, ayar eklemez:
 
 ```csharp

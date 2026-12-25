@@ -38,6 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Identity provider: a client that leaves right after its change is saved no longer keeps the old sessions alive. The
   revocation after a password change or reset, turning two-factor authentication on or off, `/logout-all` and a role
   change now runs to its end.
+- Tenant deletion: a tenant entity whose abstract root is mapped with `UseTpcMappingStrategy()` fails the deletion, as a TPT
+  one does. It was skipped, so its rows stayed in the database although `TenantDirectory.DeleteAsync` reported success.
 - Reference modules: a payment whose amount (price times quantity) the `decimal(18,2)` column can't hold is a 400
   (`payment.amount_too_large`) instead of a 500 on SQL Server.
 - Reference modules: `GET /api/v1/products?search=` takes `%`, `_` and `[` as text, not as wildcards.

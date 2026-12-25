@@ -100,6 +100,18 @@ public class TenantModelTests
             provider.GetRequiredService<TenantData>().DeleteAsync(Guid.NewGuid(), TestContext.Current.CancellationToken));
     }
 
+    [Fact]
+    public async Task Deleting_a_tenant_whose_entity_maps_to_a_table_per_concrete_type_fails_with_ef_cores_reason()
+    {
+        // The abstract root has no table of its own, the derived type's rows would stay without a word.
+        await using var provider = ProviderOf<TpcTenantContext>();
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            provider.GetRequiredService<TenantData>().DeleteAsync(Guid.NewGuid(), TestContext.Current.CancellationToken));
+
+        Assert.Contains("TPC", error.Message, StringComparison.Ordinal);
+    }
+
     // The model a module context gets when the module registers it.
     private static Microsoft.EntityFrameworkCore.Metadata.IModel ModelOf<TContext>()
         where TContext : DbContext
@@ -172,6 +184,15 @@ public class TenantModelTests
         }
     }
 
+    private sealed class TpcTenantContext(DbContextOptions<TpcTenantContext> options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<AbstractTenantRoot>().UseTpcMappingStrategy();
+            modelBuilder.Entity<ConcreteTenantLeaf>();
+        }
+    }
+
     private sealed class NoTenantTokenContext(DbContextOptions<NoTenantTokenContext> options) : DbContext(options)
     {
         protected override void OnModelCreating(ModelBuilder modelBuilder) =>
@@ -212,6 +233,18 @@ public class TenantModelTests
     }
 
     private sealed class TenantLeaf : TenantRoot
+    {
+        public string Text { get; set; } = string.Empty;
+    }
+
+    private abstract class AbstractTenantRoot : ITenantEntity
+    {
+        public Guid Id { get; set; }
+
+        public Guid TenantId { get; set; }
+    }
+
+    private sealed class ConcreteTenantLeaf : AbstractTenantRoot
     {
         public string Text { get; set; } = string.Empty;
     }
