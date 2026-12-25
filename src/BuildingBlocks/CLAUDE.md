@@ -18,7 +18,7 @@ These are the NuGet packages a NovaCore host builds on (docs/plan/ANALYSIS.md §
   belong here.
 
 - **`NovaCore.AspNetCore`** — the web host: `IModule` + `AddModule<TModule>()`/`MapModules`, `AddCoreDefaults`
-  (health + HttpClient resilience), `AddCoreWeb`/`UseCoreWeb`, the exception mapping (`ExceptionMapping`, RFC 9457) and
+  (health + HttpClient resilience, which never retries a POST or a PATCH), `AddCoreWeb`/`UseCoreWeb`, the exception mapping (`ExceptionMapping`, RFC 9457) and
   the `AppException` types, `ResultHttpExtensions.ToHttpResult`, JWT auth (`AddCoreAuthentication`: `Jwt:Authority` +
   JWKS, asymmetric keys only, D-028), permission authz (every registered `IPermissionResolver` + a claims transformation
   that resolves permissions on the server and caches them in HybridCache; `ClaimsTransformationStartupCheck` stops a

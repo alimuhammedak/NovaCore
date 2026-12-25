@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Behaviour change:** `AddCoreDefaults` no longer retries a POST or a PATCH of any `HttpClient`. The standard
+  resilience handler repeated them after a timeout or a 5xx too, so a mail or payment API that accepted a request but
+  answered slowly got it twice. GET, PUT, DELETE and the other methods are retried as before; the timeouts and the circuit
+  breaker still cover every method. For a client whose API recognizes a repeated request (an idempotency key), replace
+  the handler: `services.AddHttpClient("payments").ConfigureAdditionalHttpMessageHandlers((handlers, _) =>
+  handlers.Remove(handlers.OfType<ResilienceHandler>().Single())).AddStandardResilienceHandler()`.
 - Outbox dispatcher: a module context whose pass fails (an unreachable database, a missing table) is tried again after
   10, 20, 40 and then every 60 seconds instead of every 5, with one error log per try (event 23, which now names the
   wait). Its first pass that succeeds brings the 5 seconds back; the other modules keep theirs.

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Http.Resilience;
 
 namespace NovaCore.AspNetCore.Hosting;
 
@@ -16,14 +17,17 @@ public static class HostingExtensions
 {
     /// <summary>
     /// Adds the health checks (see <see cref="AddCoreHealthChecks"/>) and the standard resilience handler on every
-    /// HttpClient.
+    /// HttpClient. A POST or a PATCH is never retried: the API may have carried out the first one already.
     /// </summary>
     public static IHostApplicationBuilder AddCoreDefaults(this IHostApplicationBuilder builder)
     {
         builder.AddCoreHealthChecks();
 
-        // Every outbound HttpClient gets standard retry/circuit-breaker/timeout behaviour.
-        builder.Services.ConfigureHttpClientDefaults(http => http.AddStandardResilienceHandler());
+        // Every outbound HttpClient gets standard retry/circuit-breaker/timeout behaviour. The handler's own default
+        // retries every method, so a mail or payment API that took a POST but answered slowly would get it twice. PUT and
+        // DELETE stay retried: they are idempotent (RFC 9110 §9.2.2), which DisableForUnsafeHttpMethods doesn't look at.
+        builder.Services.ConfigureHttpClientDefaults(http => http.AddStandardResilienceHandler(options =>
+            options.Retry.DisableFor(HttpMethod.Post, HttpMethod.Patch)));
 
         return builder;
     }
