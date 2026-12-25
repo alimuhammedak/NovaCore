@@ -49,7 +49,8 @@ These are the NuGet packages a NovaCore host builds on (docs/plan/ANALYSIS.md §
   handler, FK with cascade delete). Each pass then deletes the processed messages older than `ProcessedRetention`
   (7 days) in SQL, a batch per statement, on the `(ProcessedOnUtc, Id)` index (F6c.3, D-059); the SQLite test databases
   store `DateTimeOffset` as ticks so they can run it too. It opens no transaction, so every query and write is a retriable unit of the context's execution strategy.
-  A context whose pass fails backs off on its own (10, 20, 40, then 60 seconds) until a pass succeeds.
+  A context whose pass fails backs off on its own (10, 20, 40, then 60 seconds) until a pass succeeds. A failed cleanup
+  doesn't fail the pass: it is logged (event 24) and tried again on the next one.
   The interval, batch size, 10 attempts, the longest back-off and the retention are constants: no consumer needs them configurable yet (Y-19).
   A message keeps the saving scope's tenant and W3C trace context; the dispatcher gives the handlers' scope that tenant
   and runs them in a consumer span (D-081).

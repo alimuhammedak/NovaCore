@@ -39,6 +39,10 @@ internal static class AccountEndpoints
     private static readonly MessageResponse ChangedMeanwhileCodeUsed =
         new("The account was changed by another request, so nothing was saved. Try again with a new authenticator code.");
 
+    // "Sign out everywhere" without a new security stamp, lost to concurrent writes or refused by a user validator.
+    private static readonly MessageResponse SignedOutInPart =
+        new("The refresh tokens were revoked, but the account couldn't be saved, so a browser may still be signed in. Try again.");
+
     [SuppressMessage("Maintainability", "CA1506:Avoid excessive class coupling",
         Justification = "The account API's route table: one Map call per endpoint, each naming its handler and the types of its request and response (docs/plan/RESEARCH.md R-117).")]
     public static RouteGroupBuilder Map(IEndpointRouteBuilder endpoints, bool allowRegistration)
@@ -255,14 +259,13 @@ internal static class AccountEndpoints
             return TypedResults.Unauthorized();
 
         // A new security stamp ends the provider's sign-in cookie on its next use. LostWriteRepeatingUsers repeats one lost
-        // to a concurrent write of the account; still without it, a stolen cookie would stay signed in, so nothing is
-        // revoked or reported.
-        if (!(await users.UpdateSecurityStampAsync(user)).Succeeded)
-            return TypedResults.Conflict(ChangedMeanwhile);
-
+        // to a concurrent write of the account. The refresh tokens end without it too: a user validator the account no
+        // longer passes refuses the stamp every time, and would otherwise keep them alive for good. A stolen cookie still
+        // stays signed in then, so the answer isn't a success.
+        var stamped = await users.UpdateSecurityStampAsync(user);
         await RevokeSessionsAsync(user, tokens, authorizations);
         audit.SessionsRevoked(user.Id, "logout-all");
-        return TypedResults.NoContent();
+        return stamped.Succeeded ? TypedResults.NoContent() : TypedResults.Conflict(SignedOutInPart);
     }
 
     private static async Task<Results<NoContent, ValidationProblem, UnauthorizedHttpResult>> ChangePassword(

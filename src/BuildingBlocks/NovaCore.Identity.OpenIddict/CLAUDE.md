@@ -154,10 +154,15 @@ over, plus the provider's own. Design sources: OWASP Authentication / Password S
 - **A lost save is never a success.** The user store saves the account with its concurrency stamp, so a `UserManager`
   write that overlaps another request's returns `ConcurrencyFailure` and changes nothing: check every `IdentityResult`
   before the audit event, the revocation and the answer (409, `Conflict<MessageResponse>`; `LostUserSaveTests`).
+  `/logout-all` is the exception: it revokes and audits whatever became of the stamp, since a user validator that refuses
+  the account would otherwise keep its refresh tokens alive for good, and answers 409 without a new stamp, because the
+  provider's cookie then stays signed in.
   `LostWriteRepeatingUsers` (the registered `UserManager`) repeats a write that is right whatever the other request
   changed, each time on the account read in a new scope, at most five times: the new security stamp and a wrong guess's
   count toward lockout (`SignInManager`'s own counting too, so guesses that overlap get no more tries), and a role given
-  to an account (the User role of one just created above all: nobody gives it later). A lost role save leaves neither the
+  to an account (the User role of one just created above all: nobody gives it later). After a repeat that succeeds it reloads the caller's
+  account in the caller's own context, so a token made from it works and it can be saved again; what the caller changed on
+  it without saving is gone. A lost role save leaves neither the
   role nor the user tracked (`HashedRecoveryCodesUserStore`), so the same context can save the invitation. Its `FindByEmailAsync`
   finds no account for an address with a NUL, which PostgreSQL refuses in a parameter. `/2fa/enable` saves
   the recovery codes before it turns 2FA on, `/2fa/disable` turns it off and replaces the key in one save, so neither

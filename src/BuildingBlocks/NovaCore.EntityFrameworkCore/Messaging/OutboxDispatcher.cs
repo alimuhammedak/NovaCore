@@ -29,7 +29,8 @@ namespace NovaCore.EntityFrameworkCore.Messaging;
 /// the outbox for inspection.</item>
 /// <item>A context whose pass fails (an unreachable database, a missing table) is left out of the next passes for a wait
 /// that doubles from <see cref="PollingInterval"/> with each failure in a row, up to <see cref="MaxBackoff"/>. Its first
-/// pass that succeeds ends that; the other contexts keep their interval.</item>
+/// pass that succeeds ends that; the other contexts keep their interval. Only reading and delivering count: a failed
+/// cleanup is logged, and the next pass tries it again.</item>
 /// <item>Delivery is at least once: if the process stops between a handler's own save and its record, the handler runs
 /// again. Handlers must be idempotent.</item>
 /// <item>No transaction is opened here, so each query and write is a retriable unit of the context's execution
@@ -153,7 +154,15 @@ internal sealed partial class OutboxDispatcher(
         }
         while (batch.Count == BatchSize);
 
-        await DeleteExpiredAsync(outbox, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await DeleteExpiredAsync(outbox, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            // Housekeeping: the events were delivered, so the pass didn't fail and the next ones mustn't wait.
+            LogCleanupFailed(contextType.Name, exception);
+        }
     }
 
     private async Task DeliverAsync(DbContext outbox, OutboxMessage message, CancellationToken cancellationToken)
@@ -320,4 +329,8 @@ internal sealed partial class OutboxDispatcher(
 
     [LoggerMessage(EventId = 23, Level = LogLevel.Error, Message = "Dispatching the {Context} outbox failed. It is tried again in about {Wait}.")]
     private partial void LogPassFailed(string context, TimeSpan wait, Exception exception);
+
+    [LoggerMessage(EventId = 24, Level = LogLevel.Warning,
+        Message = "Deleting the expired messages of the {Context} outbox failed. The next pass tries it again; events are still delivered.")]
+    private partial void LogCleanupFailed(string context, Exception exception);
 }

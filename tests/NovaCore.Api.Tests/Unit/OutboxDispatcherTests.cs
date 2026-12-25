@@ -13,6 +13,7 @@ using Microsoft.Extensions.Time.Testing;
 using NovaCore.Abstractions.Entities;
 using NovaCore.Abstractions.Messaging;
 using NovaCore.Abstractions.MultiTenancy;
+using NovaCore.Api.Tests.IdentityServer;
 using NovaCore.EntityFrameworkCore.Messaging;
 using NovaCore.EntityFrameworkCore.Persistence;
 using Xunit;
@@ -316,6 +317,38 @@ public sealed class OutboxDispatcherTests : IAsyncDisposable
         Assert.Equal([typeof(RecordingHandler).FullName!], await ConsumersAsync(placed));
     }
 
+    // Deleting the expired messages is housekeeping: while it fails, the events still go out on every tick.
+    [Fact]
+    public async Task A_failing_cleanup_does_not_delay_the_next_event()
+    {
+        var cleanup = new CleanupFailure { Fails = true };
+        using var log = new LogCapture();
+        using var host = await CreateHostAsync(
+            services => services
+                .AddScoped<IDomainEventHandler<OrderPlaced>, RecordingHandler>()
+                .AddLogging(logging => logging.AddProvider(log)),
+            sqlite: null,
+            cleanup);
+        var expired = await AddProcessedMessageAsync(_clock.GetUtcNow() - Retention - TimeSpan.FromMinutes(1), "ExpiredHandler");
+
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        await WaitUntilAsync(() => Task.FromResult(cleanup.Failures == 1));
+        var placed = await SaveOrderAsync(host);
+        _clock.Advance(TimeSpan.FromSeconds(5));
+        await WaitUntilAsync(async () => (await MessageAsync(placed)).ProcessedOnUtc is not null);
+        await WaitUntilAsync(() => Task.FromResult(cleanup.Failures == 2));
+
+        // The next pass tries it again.
+        Assert.True(await MessageExistsAsync(expired));
+        cleanup.Fails = false;
+        _clock.Advance(TimeSpan.FromSeconds(5));
+        await WaitUntilAsync(async () => !await MessageExistsAsync(expired));
+        await host.StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, log.Messages.Count(message =>
+            message.StartsWith("Deleting the expired messages of the ShopDbContext outbox failed.", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public async Task A_context_whose_pass_fails_backs_off_until_a_pass_succeeds()
     {
@@ -578,6 +611,32 @@ public sealed class OutboxDispatcherTests : IAsyncDisposable
             return Fails
                 ? throw new InvalidOperationException("The database is unreachable.")
                 : base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
+    }
+
+    // Fails the statements that delete outbox messages while the rest of the database works.
+    private sealed class CleanupFailure : DbCommandInterceptor
+    {
+        private volatile bool _fails;
+        private int _failures;
+
+        public bool Fails
+        {
+            get => _fails;
+            set => _fails = value;
+        }
+
+        public int Failures => Volatile.Read(ref _failures);
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (!Fails || !command.CommandText.StartsWith("DELETE FROM", StringComparison.Ordinal))
+                return base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
+
+            Interlocked.Increment(ref _failures);
+            throw new InvalidOperationException("The delete timed out.");
         }
     }
 

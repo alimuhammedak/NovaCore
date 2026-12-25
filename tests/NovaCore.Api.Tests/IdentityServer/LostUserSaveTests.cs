@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -33,12 +34,15 @@ public sealed class LostUserSaveTests(LostUserSaveTests.Fixture fixture) : IClas
 
         public RoleGrantRace RoleGrants { get; } = new();
 
+        public RefusingUserValidator Validator { get; } = new();
+
         public LogCapture Log { get; } = new();
 
         protected override void Configure(WebApplicationBuilder builder)
         {
             base.Configure(builder);
             builder.Logging.AddProvider(Log);
+            builder.Services.AddSingleton<IUserValidator<ApplicationUser>>(Validator);
             builder.Services.ConfigureDbContext<IdentityServerDbContext>(options => options.AddInterceptors(Writes, TokenWrites, RoleGrants));
         }
     }
@@ -126,21 +130,62 @@ public sealed class LostUserSaveTests(LostUserSaveTests.Fixture fixture) : IClas
         Assert.Equal("invalid_grant", await OidcFlow.ErrorFrom(await flow.RefreshAsync(tokens.RefreshToken)));
     }
 
-    [Fact]
-    public async Task Signing_out_everywhere_is_a_conflict_when_every_save_is_lost()
+    // Without a new stamp the provider's cookie stays signed in, so the answer isn't a success. The refresh tokens end
+    // whatever kept the stamp from being saved: an account that a validator refuses would never get rid of them.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Signing_out_everywhere_without_a_new_stamp_ends_the_refresh_tokens_and_is_a_conflict(bool refusedByAValidator)
     {
-        var user = await _host.CreateUserAsync("lost-stamps@novacore.test", Password);
+        var user = await _host.CreateUserAsync($"lost-stamps-{Guid.NewGuid():N}@novacore.test", Password);
         using var flow = new OidcFlow(_host);
         var tokens = await flow.SignInAsync(user.Email!, Password);
 
-        fixture.Writes.Arm(user.Id, nameof(ApplicationUser.SecurityStamp), times: int.MaxValue);
+        if (refusedByAValidator)
+            fixture.Validator.Refuse(user.Id);
+        else
+            fixture.Writes.Arm(user.Id, nameof(ApplicationUser.SecurityStamp), times: int.MaxValue);
         var logoutAll = await flow.CallApiAsync(HttpMethod.Post, "/api/v1/auth/logout-all", tokens.AccessToken, body: null);
         fixture.Writes.Disarm();
 
         Assert.Equal(HttpStatusCode.Conflict, logoutAll.StatusCode);
-        AssertNotAudited("sessions_revoked", user);
+        Assert.Contains(fixture.Log.Messages, message => message.StartsWith($"SECURITY sessions_revoked User={user.Id}", StringComparison.Ordinal));
+        Assert.Equal("invalid_grant", await OidcFlow.ErrorFrom(await flow.RefreshAsync(tokens.RefreshToken)));
         Assert.True(await HasProviderSessionAsync(flow));
-        Assert.Equal(HttpStatusCode.OK, (await flow.RefreshAsync(tokens.RefreshToken)).StatusCode);
+    }
+
+    // The repeat works on a copy of the account in a scope of its own. A product goes on with the one it passed in: it mails
+    // a link whose token holds the security stamp, or saves another change.
+    [Theory]
+    [InlineData("stamp")]
+    [InlineData("count")]
+    [InlineData("role")]
+    public async Task The_callers_account_is_up_to_date_after_a_repeated_write(string write)
+    {
+        const string newPassword = "another long passphrase";
+        var user = await _host.CreateUserAsync($"lost-copy-{write}@novacore.test", Password);
+        await using var scope = _host.Services.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var account = (await users.FindByIdAsync(user.Id.ToString()))!;
+
+        fixture.Writes.Arm(user.Id);
+        var written = write switch
+        {
+            "stamp" => await users.UpdateSecurityStampAsync(account),
+            "count" => await users.AccessFailedAsync(account),
+            _ => await users.AddToRoleAsync(account, "User")
+        };
+        Assert.True(written.Succeeded);
+        var token = await users.GeneratePasswordResetTokenAsync(account);
+        account.DisplayName = "Saved afterwards";
+        var saved = await users.UpdateAsync(account);
+
+        Assert.True((await ReadAsync(user.Id, (others, stored) => others.ResetPasswordAsync(stored, token, newPassword))).Succeeded);
+        Assert.True(saved.Succeeded);
+        Assert.Equal("Saved afterwards", await ReadAsync(user.Id, (_, stored) => Task.FromResult(stored.DisplayName)));
+        Assert.Equal(string.Equals(write, "count", StringComparison.Ordinal) ? 1 : 0,
+            await ReadAsync(user.Id, (others, stored) => others.GetAccessFailedCountAsync(stored)));
+        Assert.Equal(string.Equals(write, "role", StringComparison.Ordinal), await ReadAsync(user.Id, (others, stored) => others.IsInRoleAsync(stored, "User")));
     }
 
     // Enabling saves the recovery codes and the switch: whichever is lost, two-factor authentication stays off.
@@ -398,5 +443,18 @@ public sealed class LostUserSaveTests(LostUserSaveTests.Fixture fixture) : IClas
             .Where(token => token.UserId == userId && token.Name == "RecoveryCodeHashes")
             .Select(token => token.Value)
             .SingleAsync();
+    }
+
+    /// <summary>A product's own rule, which an account saved before the rule came no longer passes.</summary>
+    public sealed class RefusingUserValidator : IUserValidator<ApplicationUser>
+    {
+        private readonly ConcurrentDictionary<Guid, bool> _refused = new();
+
+        public void Refuse(Guid userId) => _refused[userId] = true;
+
+        public Task<IdentityResult> ValidateAsync(UserManager<ApplicationUser> manager, ApplicationUser user) =>
+            Task.FromResult(_refused.ContainsKey(user.Id)
+                ? IdentityResult.Failed(new IdentityError { Code = "Refused", Description = "Refused by the test." })
+                : IdentityResult.Success);
     }
 }

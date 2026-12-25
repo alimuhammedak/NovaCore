@@ -10,6 +10,9 @@ namespace NovaCore.Identity.OpenIddict;
 /// is right whatever the other request changed. The user store saves the account with its concurrency stamp, so of two
 /// requests that read it before either wrote, the second gets <see cref="IdentityErrorDescriber.ConcurrencyFailure"/> and
 /// changes nothing. Every other lost write stays a failure, and its caller refuses the request.
+/// After a repeat that succeeds the caller's account has the stored values, so the caller can go on with it: make a token
+/// of its security stamp, save another change. A property the caller changed on it without saving isn't part of the
+/// repeat, and is back at its stored value.
 /// It also answers for an address the database can't be asked about (<see cref="FindByEmailAsync"/>).
 /// </summary>
 internal sealed class LostWriteRepeatingUsers(
@@ -22,7 +25,8 @@ internal sealed class LostWriteRepeatingUsers(
     IdentityErrorDescriber errors,
     IServiceProvider services,
     ILogger<UserManager<ApplicationUser>> logger,
-    IServiceScopeFactory scopes)
+    IServiceScopeFactory scopes,
+    IdentityServerDbContext context)
     : UserManager<ApplicationUser>(store, options, hasher, userValidators, passwordValidators, normalizer, errors, services, logger)
 {
     /// <summary>
@@ -40,26 +44,20 @@ internal sealed class LostWriteRepeatingUsers(
         email?.Contains('\0', StringComparison.Ordinal) == true ? null : await base.FindByEmailAsync(email!);
 
     /// <summary>
-    /// Renews the security stamp, which ends the provider's sign-in cookies. After a repeat <paramref name="user"/> is
-    /// still the account as this request read it.
+    /// Renews the security stamp, which ends the provider's sign-in cookies.
     /// </summary>
     public override async Task<IdentityResult> UpdateSecurityStampAsync(ApplicationUser user) =>
         await RepeatIfLostAsync(user, await RenewStampOnceAsync(user), static (users, account) => users.RenewStampOnceAsync(account));
 
     /// <summary>
     /// Counts a wrong password or code toward lockout, so guesses that overlap lock the account after as many as guesses
-    /// in turn. Here rather than at the callers: <see cref="SignInManager{TUser}"/> counts through this method too. After a
-    /// repeat <paramref name="user"/> has the stored count and lockout, since callers ask next whether it is locked.
+    /// in turn. Here rather than at the callers: <see cref="SignInManager{TUser}"/> counts through this method too, and asks
+    /// next whether <paramref name="user"/> is locked, as every caller does.
     /// </summary>
     public override async Task<IdentityResult> AccessFailedAsync(ApplicationUser user) =>
-        await RepeatIfLostAsync(user, await CountFailureOnceAsync(user), async (users, account) =>
-        {
+        await RepeatIfLostAsync(user, await CountFailureOnceAsync(user), static async (users, account) =>
             // Locked by the other requests' guesses meanwhile: like a guess on a locked account, it starts no new count.
-            var result = await users.IsLockedOutAsync(account) ? IdentityResult.Success : await users.CountFailureOnceAsync(account);
-            user.AccessFailedCount = account.AccessFailedCount;
-            user.LockoutEnd = account.LockoutEnd;
-            return result;
-        });
+            await users.IsLockedOutAsync(account) ? IdentityResult.Success : await users.CountFailureOnceAsync(account));
 
     /// <summary>
     /// Gives the account a role. Nobody repeats it for an account created a moment before (registration, an invitation), so
@@ -76,10 +74,14 @@ internal sealed class LostWriteRepeatingUsers(
     private Task<IdentityResult> RenewStampOnceAsync(ApplicationUser user) => base.UpdateSecurityStampAsync(user);
 
     // Every repeat reads the account in a new scope: the context of the lost save still holds its changes and the old
-    // stamp, so nothing more can be saved through it.
+    // stamp, so nothing more can be saved through it until the account is read again. Nor would a token made from its
+    // unsaved security stamp ever be accepted.
     private async Task<IdentityResult> RepeatIfLostAsync(
         ApplicationUser user, IdentityResult result, Func<LostWriteRepeatingUsers, ApplicationUser, Task<IdentityResult>> write)
     {
+        if (!IsLost(result))
+            return result;
+
         for (var repeat = 0; repeat < MaxRepeats && IsLost(result); repeat++)
         {
             await using var scope = scopes.CreateAsyncScope();
@@ -90,6 +92,9 @@ internal sealed class LostWriteRepeatingUsers(
             result = await write(users, account);
         }
 
+        // Also tracks the account again that a lost role save left detached (HashedRecoveryCodesUserStore).
+        if (result.Succeeded)
+            await context.Entry(user).ReloadAsync(CancellationToken);
         return result;
     }
 

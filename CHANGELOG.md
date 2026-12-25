@@ -26,7 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `AddCoreObservability` sets, which overrode them. A host that has them set reports under those names from now on.
 - Outbox dispatcher: a module context whose pass fails (an unreachable database, a missing table) is tried again after
   10, 20, 40 and then every 60 seconds instead of every 5, with one error log per try (event 23, which now names the
-  wait). Its first pass that succeeds brings the 5 seconds back; the other modules keep theirs.
+  wait). Its first pass that succeeds brings the 5 seconds back; the other modules keep theirs. A failed deletion of the
+  expired messages is a warning of its own (event 24) and delays nothing.
 - `Serilog.Sinks.Console` 6.1.2 and `Serilog.Sinks.Seq` 9.2.0, the sinks `BMD.NovaCore.Serilog` brings.
 - Template: the generated test project uses xUnit v3 4.0.4.
 - Template: the generated CI also runs every Monday, so an advisory published between two pushes fails it.
@@ -40,7 +41,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   goes, also when the sender ignores the token.
 - Identity provider: a role given to an account is no longer lost to a concurrent write of the account. The save is
   repeated, up to five times, so a registered or invited account gets the `User` role (it stayed without one, and
-  `InviteAsync` threw), and giving a role from the admin API no longer answers 400 for it.
+  `InviteAsync` threw), and giving a role from the admin API no longer answers 400 for it. After a repeated save
+  (`UserManager.AddToRoleAsync`, `UpdateSecurityStampAsync`, `AccessFailedAsync`) the passed account has the stored
+  values, so a token made from it works and it can be saved again.
 - Identity provider: the seed creates the administrator and gives the role in one transaction. A failure between the two
   left an account without the role that every later start skipped, logged as created. An account that already uses
   `Identity:Seed:AdminEmail` still gets no role.
@@ -57,7 +60,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Identity provider: a save of the account that loses to a concurrent write of it is no longer answered as a success.
   Removing a role, `/2fa/setup`, `/2fa/enable` and `/2fa/disable` answer 409 with nothing changed, audited or revoked,
   and two-factor authentication never turns on without its recovery codes. `/logout-all` renews a lost security stamp
-  again, up to five times, so a provider cookie no longer survives it; still without a new stamp it answers 409 too.
+  again, up to five times, so a provider cookie no longer survives it; still without a new stamp it revokes the refresh
+  tokens as before and answers 409.
 - Identity provider: wrong passwords and codes that overlap all count toward lockout. A count lost to a concurrent write
   of the account was dropped, so parallel guesses fit more than five tries before the account locked.
 - Outbox dispatcher: on PostgreSQL a handler's exception whose message held a NUL or half a surrogate pair (also one the

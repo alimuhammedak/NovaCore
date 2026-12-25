@@ -1150,7 +1150,7 @@ geçerdi. 2FA'sı açık son admin rolünü kaybedemez (409).
 | `POST /api/v1/auth/resend-confirmation-email` | Onay linkini yeniden gönder (yalnızca onaysız hesaba, generic yanıt) |
 | `GET·POST /account/forgot-password` · `reset-password` | Parola sıfırlama sayfaları (generic yanıt, link e-postayla) |
 | `POST /api/v1/auth/session/logout` | Bu tarayıcının sağlayıcı oturumunu kapat (antiforgery başlığı ister, `204`; token iptal etmez) |
-| `POST /api/v1/auth/logout-all` | Tüm oturumları kapat (hesap aynı anda sürekli başka isteklerce yazılıyorsa `409`: hiçbir şey kapanmadı, yeniden dene) |
+| `POST /api/v1/auth/logout-all` | Tüm oturumları kapat (yeni güvenlik damgası kaydedilemezse `409`: yenileme token'ları iptal edildi ama tarayıcı oturumu açık kalabilir, yeniden dene) |
 | `GET /api/v1/auth/me` | Mevcut principal (id, email, roller, izinler) |
 | `POST /api/v1/auth/change-password` | Parola değiştir (tüm oturumları iptal eder) |
 | `POST /api/v1/auth/2fa/setup` · `enable` · `disable` | TOTP iki-faktör; üçü de mevcut parolayı ister (`enable`/`disable` ayrıca kodu). 2FA açıkken `setup` 409 döner (anahtar gizli kalır), `enable` yeni kurtarma kodları verir. Açma ve kapama bütün oturumları bitirir. Hesabı aynı anda başka bir istek yazdıysa üçü de `409` döner, hiçbir şey değişmez |
