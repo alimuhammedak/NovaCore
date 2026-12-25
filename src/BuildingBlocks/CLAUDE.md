@@ -41,7 +41,8 @@ These are the NuGet packages a NovaCore host builds on (docs/plan/ANALYSIS.md §
   EF Core and `Microsoft.Extensions` hosting/options/health-check packages only, never on AspNetCore (D-020).
   `OutboxInterceptor` adds the outbox rows in `SavingChanges`, which EF Core runs before it detects changes and saves,
   so they share the save's transaction and a retrying execution strategy replays them with the entities (R-068). It
-  clears the entities' buffers in `SavedChanges` only: a failed save keeps them, and its retry skips the event ids whose
+  takes the written events out of the entities' buffers in `SavedChanges` only (one raised while the save ran stays for the
+  next save): a failed save keeps them, and its retry skips the event ids whose
   rows the context already tracks (R-144). It remembers which entity raised each row and detaches an unsaved row whose
   entity the context no longer tracks; don't decide that by the buffer, which `SaveChanges(false)` has already cleared
   when a rolled-back save is repeated.
@@ -70,7 +71,8 @@ These are the NuGet packages a NovaCore host builds on (docs/plan/ANALYSIS.md §
   several tables, write its tenant again; where the model doesn't let a save write it (part of a key) `TenantRow` looks
   the row up. An owned type with a key of its own has its owner's key as a token too (`KeepUnderItsOwner`).
   `TenantData` (a singleton) deletes a tenant's rows from every module context, each in a scope of that tenant and
-  one transaction, dependents first, with the module's own filters off by their names.
+  one transaction, dependents first, with the module's own filters off by their names. The tenant's outbox messages go
+  before that, in every context: a waiting one's handler could write to a module already emptied.
 
 **Add-ons** (optional; they reference the core packages only, never another add-on, D-076 (2)):
 `NovaCore.Serilog` (`AddCoreLogging`), `NovaCore.OpenTelemetry` (`AddCoreObservability`: `ILogger` logs with their

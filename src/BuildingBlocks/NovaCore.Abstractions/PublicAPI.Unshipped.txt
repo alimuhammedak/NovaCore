@@ -1,2 +1,1 @@
 #nullable enable
-NovaCore.Abstractions.Entities.Entity.RemoveDomainEvents(System.Collections.Generic.IReadOnlyCollection<NovaCore.Abstractions.Messaging.IDomainEvent!>! domainEvents) -> void
