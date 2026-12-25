@@ -40,8 +40,8 @@
 | O-26 | Kimlik: kaybedilen rol ataması tekrarlanır, ilk yönetici tek transaction'da açılır, şifre değişince oturum iptali istek iptaline takılmaz | G-32 | ✅ `cc7e51b` |
 | O-24 | Kurum silme: TPC eşlemeli veri sessizce kalmaz, hata verir | G-30 | ✅ `189ae79` |
 | O-28 | `OTEL_SERVICE_NAME` dikkate alınır | G-34 | ✅ `7ceecbe` |
-| O-29 | İnceleme bulguları, kimlik ve outbox: tekrarlanan damga çağıranın hesabına işlenir, `/logout-all` her hatada token iptal eder, iptal testleri önbelleği ve rolü de sınar, outbox temizliğinin hatası teslimatı yavaşlatmaz | inceleme | 🔄 |
-| O-30 | İnceleme bulguları, OpenAPI ve araçlar: JSON Patch tek şema kalır, araç listesi `.config/`e taşınır (Dependabot yalnız orayı okur) | inceleme | 🔄 |
+| O-29 | İnceleme bulguları, kimlik ve outbox: tekrarlanan damga çağıranın hesabına işlenir, `/logout-all` her hatada token iptal eder, iptal testleri önbelleği ve rolü de sınar, outbox temizliğinin hatası teslimatı yavaşlatmaz | inceleme | ✅ `3e04c1a` |
+| O-30 | İnceleme bulguları, OpenAPI ve araçlar: JSON Patch tek şema kalır, araç listesi `.config/`e taşınır (Dependabot yalnız orayı okur) | inceleme | ✅ `296a475` |
 | O-22 | Kapanış: şablon smoke testi, paket doğrulaması, coverage, branch'in kod incelemesi | hepsi | 🔄 |
 
 Düşenler: O-02 (kod iptali zaten geçiriyor), O-03 (hata değil), O-07 (O-06 ile birleşti).
@@ -90,6 +90,7 @@ Düşenler: O-02 (kod iptali zaten geçiriyor), O-03 (hata değil), O-07 (O-06 i
 - 02:41 O-23…O-28 bitti, üretim diff'i okundu; O-20 ve O-09 yazıldı. Tam test 1062/1062, atlanan yok. Seçimler: PUT ve DELETE yeniden denenmeye devam eder; e-posta sınırı sabit 1 dk; `AdminEmail`'i zaten kullanan hesaba rol verilmez; `Logging:LogLevel` silindi (Serilog seviyeleri kodda sabit). Kalan: hesap ile rol kaydı arasında süreç çökerse hesap rolsüz kalır. GitHub'da private vulnerability reporting kapalı (kullanıcıya).
 - 02:48 Kapanış: paket doğrulaması (0.3.0'a karşı) ve Release build yeşil, coverage koşuyor. Branch incelemesi (iki okuyan ajan) bitti: kritik ya da yüksek bulgu yok; altı bulgu koda karşı doğrulandı ve düzeltilecek: tekrarlanan güvenlik damgası çağıranın kopyasında eski kalıyor; outbox temizliği hatası teslimatı yavaşlatıyor; `/logout-all` kayıp olmayan hatada token'ları bırakıyor; iptal testlerinde önbellek ve rol eksik; JSON Patch şemaları bölünüyor; Dependabot kökteki `dotnet-tools.json`'ı görmüyor (`.config/` arıyor).
 - 02:52 Kapanış kapıları yeşil: paket doğrulaması, coverage (satır %97,7, dal %86; taban 96,6 ve 83,2), check-openapi, lisanslar, workflow lint. Şablon smoke testi düzeltmelerden sonra koşacak.
+- 03:21 O-29 ve O-30 bitti, üretim diff'i okundu; tam test 1072/1072, atlanan yok. Seçimler: `/logout-all` damga kaydedilemese de token'ları iptal eder ve 409 döner; outbox temizlik hatası uyarı olarak (olay 24) her turda loglanır; araç listesi iki yerde de `.config/dotnet-tools.json`. Son kapılar koşuyor (şablon smoke testi dahil).
 
 ## Devam ederken
 
