@@ -47,6 +47,7 @@ builder.AddModule<PaymentsModule>();
 var app = builder.Build();
 
 app.UseSerilogRequestLogging();                    // one log line per request, wrapping the rest of the pipeline
+app.UseCoreProbes();                               // /health and /alive on HealthChecks:ProbePort only; before UseCoreWeb
 app.UseCoreWeb();                                  // security headers, exception handling, auth, rate limiter, OpenAPI (Development)
 app.MapCoreScalar(scalar => scalar                // Scalar UI at /scalar/v1 (Development), signing in through
     .AddPreferredSecuritySchemes(IdentityServerHostingExtensions.OpenApiSecuritySchemeId)   // the host's own provider

@@ -113,7 +113,9 @@ assembly that declares the request types, so each module calls it (root `CLAUDE.
   type (internal unless a consumer needs it), `BindConfiguration` + `ValidateOnStart`, and an `[OptionsValidator]`.
 - **Time comes from `TimeProvider`**: register `TimeProvider.System` with `TryAddSingleton` where its consumer is
   registered, so the package works whichever `AddCore*` the host calls first.
-- **Health endpoints are Development-only** (`MapDefaultEndpoints`, D-022); `/health` includes every module database.
+- **Health endpoints are Development-only** (`MapDefaultEndpoints`, D-022); `/health` includes every module database, each
+  check with a 5-second timeout. Elsewhere `UseCoreProbes` answers them, on `HealthChecks:ProbePort` only (off when
+  empty; the connection's local port, never the `Host` header), before `UseCoreWeb`'s fallback policy.
 - **The core's exception mapping is no `IExceptionHandler`.** Those run in registration order and the first `true` wins
   (R-046), so a catch-all one would shadow a project's handler registered after it. The mapping is the exception
   handler middleware's fallback instead: `ExceptionHandlerOptions.StatusCodeSelector` (`AppException` → its type's

@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   no permission: the calling endpoint does.
 - Identity provider: the seeded roles' names are public constants, `IdentityRoles.Administrator` and `IdentityRoles.User`.
 - `Entity.RemoveDomainEvents(events)` forgets the given events and keeps the others.
+- `app.UseCoreProbes()` answers an orchestrator's probes outside Development: `/health` (readiness) and `/alive`
+  (liveness), without signing in, on the management port `HealthChecks:ProbePort` only. Without the setting, the
+  default, it does nothing. Call it before `UseCoreWeb`, and let the host listen on the port too. The template uses it
+  in place of its own `HealthCheckProbeOptions`; a project generated earlier keeps working as it is.
 
 ### Changed
 
@@ -48,6 +52,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Remove `options.AddInterceptors(services.GetRequiredService<AuditableEntityInterceptor>())` from the modules; one
   that keeps it still has the interceptor once. A context that left it out on purpose gets its `IAuditableEntity` rows
   stamped from now on. A host without an `ICurrentUser` (a worker) stamps `system` instead of failing.
+- A module database's health check fails after five seconds without an answer. It waited for the connection's own
+  timeout and its retries, which held up a probe.
 
 ### Fixed
 

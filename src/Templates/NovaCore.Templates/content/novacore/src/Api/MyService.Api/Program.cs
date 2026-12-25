@@ -1,7 +1,4 @@
-using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
-using MyService.Api;
 using MyService.Modules.Todos;
 using NovaCore.AspNetCore.Hosting;
 using NovaCore.AspNetCore.Modules;
@@ -65,27 +62,12 @@ builder.AddCoreMultiTenancy();
 builder.Services.AddModuleDbContext<MultiTenancyDbContext>(MultiTenancyDbContext.Schema, (_, _) => { });
 #endif
 
-// The management port of the probes below, validated when the host starts.
-builder.Services.AddOptions<HealthCheckProbeOptions>()
-    .BindConfiguration(HealthCheckProbeOptions.SectionName)
-    .ValidateOnStart();
-builder.Services.AddSingleton<IValidateOptions<HealthCheckProbeOptions>, HealthCheckProbeOptionsValidator>();
-
 // Modules, after AddCorePersistence. Their endpoints map in this order.
 builder.AddModule<TodosModule>();
 
 var app = builder.Build();
 
-// Probes outside Development (where MapDefaultEndpoints maps them below): only on the management port in
-// HealthChecks:ProbePort, which the host must also listen on. The check is on the connection's local port, which a client
-// can't spoof the way it can the Host header that RequireHost reads. Before UseCoreWeb, which requires a signed-in caller.
-if (!app.Environment.IsDevelopment()
-    && app.Services.GetRequiredService<IOptions<HealthCheckProbeOptions>>().Value.ProbePort is { } probePort)
-{
-    app.UseHealthChecks("/health", probePort, new HealthCheckOptions());
-    app.UseHealthChecks("/alive", probePort, new HealthCheckOptions { Predicate = check => check.Tags.Contains("live") });
-}
-
+app.UseCoreProbes();                               // /health and /alive on HealthChecks:ProbePort only; before UseCoreWeb, which asks for a signed-in caller
 app.UseCoreWeb();                                  // forwarded headers, security headers, exception handling, auth, rate limiter
 #if (BuiltInAuth)
 app.MapCoreScalar(scalar => scalar                // Scalar UI at /scalar/v1 (Development), signing in through this host

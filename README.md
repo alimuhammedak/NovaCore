@@ -614,10 +614,10 @@ Açılınca tarayıcı **Scalar API arayüzünü** (`/scalar/v1`) açar. Bağlan
 > `Unhealthy` (503) döner, çünkü modül veritabanlarına ulaşamaz. DB'ye dokunan endpoint'ler düzgün bir
 > **RFC 9457 ProblemDetails** ile yanıt verir.
 >
-> `/health` ve `/alive` yalnızca Development'ta map'lenir (DECISIONS D-022). Production'da probe gerekiyorsa host
-> kendi kaydını yapar. `RequireHost` Host header'ına güvendiği için sahtelenebilir; port kontrolü
-> `ConnectionInfo.LocalPort` ile yapılmalıdır. Şablonun `Program.cs`'i bunu `UseHealthChecks(path, port)` ile
-> `HealthChecks:ProbePort`'ta yapar.
+> `/health` ve `/alive` yalnızca Development'ta map'lenir (DECISIONS D-022). Diğer ortamlarda `app.UseCoreProbes()`
+> (`UseCoreWeb`'den önce) ikisini yalnız `HealthChecks:ProbePort`'taki yönetim portunda, giriş istemeden cevaplar; ayar
+> boşsa hiçbir şey açmaz. Kontrol bağlantının yerel portuyladır: istemci onu Host header'ı gibi seçemez. Host o portu da
+> dinlemeli, port küme dışına açılmamalıdır; `AllowedHosts` daraltılmışsa probe izinli bir `Host` başlığı yollar (yoksa 400). Bir modül veritabanı 5 saniyede cevap vermezse `/health` `Unhealthy` döner.
 
 Şablondan yeni proje açmak için bkz. [Yeni Proje (Tüketici Rehberi)](#yeni-proje-tüketici-rehberi). Şablonu bu
 repodan denemek: `bash eng/template-smoke.sh` (bütün paketleri yerel bir feed'e pack eder, kimlik, veritabanı ve çok
@@ -832,6 +832,7 @@ builder.AddModule<PaymentsModule>();
 var app = builder.Build();
 
 app.UseSerilogRequestLogging();                    // istek başına bir log satırı
+app.UseCoreProbes();                               // /health, /alive yalnız HealthChecks:ProbePort'ta (boşsa kapalı)
 app.UseCoreWeb();                                  // security headers, exception handling, auth, rate limiter, OpenAPI (Development)
 app.MapCoreScalar();                               // Scalar UI (Development)
 app.MapCoreIdentityServer();                       // /connect/*, giriş sayfası, /api/v1/auth/*, /api/v1/admin/*

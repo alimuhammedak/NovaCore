@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using NovaCore.Abstractions.Entities;
@@ -20,6 +21,8 @@ public static class PersistenceExtensions
 {
     // The readiness tag, as in the health-check guidance (R-049): /health includes these checks.
     private const string ReadyTag = "ready";
+
+    private static readonly TimeSpan DatabaseCheckTimeout = TimeSpan.FromSeconds(5);
 
     /// <summary>
     /// Registers the persistence services every module DbContext relies on: the audit-stamping interceptor, the startup
@@ -76,7 +79,7 @@ public static class PersistenceExtensions
 
     /// <summary>
     /// Registers a module's DbContext, advertises it for generic startup migration and adds a health check (named after
-    /// the context and tagged <c>ready</c>) that reports whether its database can be reached.
+    /// the context and tagged <c>ready</c>) that reports whether its database can be reached within five seconds.
     /// Each module keeps its own context (and its own schema) — the modular-monolith boundary at the DB level.
     /// The context gets the host's database (<see cref="AddModuleDatabase"/>) and keeps its migration history
     /// (<c>__EFMigrationsHistory</c>) in <paramref name="schema"/>, so each module's migrations apply on their own.
@@ -124,6 +127,13 @@ public static class PersistenceExtensions
         services.TryAddSingleton<OutboxInterceptor>();
         AddAuditStamping(services);
         services.AddHealthChecks().AddDbContextCheck<TContext>(tags: [ReadyTag]);
+        // AddDbContextCheck takes no timeout: a database that doesn't answer would hold a probe for the connection's own
+        // timeout, times its retries.
+        services.Configure<HealthCheckServiceOptions>(options =>
+        {
+            foreach (var check in options.Registrations.Where(check => string.Equals(check.Name, typeof(TContext).Name, StringComparison.Ordinal)))
+                check.Timeout = DatabaseCheckTimeout;
+        });
         return services;
     }
 
