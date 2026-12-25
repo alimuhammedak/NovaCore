@@ -35,6 +35,11 @@
 | O-10 | Şablon: Dependabot NuGet, `CompleteTodo` eşzamanlılığı | G-11, G-13 | 🔄 |
 | O-11 | Coverage toleransı tamsayıyla | G-12 | ✅ `429dadd` |
 | O-23 | İki tüketicinin de etrafından dolaştığı iki ekleyici parça: `TenantDirectory.MemberAsync` ve public `IdentityRoles` | G-28 | ⏳ |
+| O-25 | Giden HTTP: POST ve PATCH kendiliğinden yeniden denenmez | G-31 | ⏳ |
+| O-27 | E-posta kuyruğu: takılan tek gönderim bütün hesap postasını durdurmaz (sabit zaman aşımı) | G-33 | ⏳ |
+| O-26 | Kimlik: kaybedilen rol ataması tekrarlanır, ilk yönetici tek transaction'da açılır, şifre değişince oturum iptali istek iptaline takılmaz | G-32 | ⏳ |
+| O-24 | Kurum silme: TPC eşlemeli veri sessizce kalmaz, hata verir | G-30 | ⏳ |
+| O-28 | `OTEL_SERVICE_NAME` dikkate alınır | G-34 | ⏳ |
 | O-22 | Kapanış: şablon smoke testi, paket doğrulaması, coverage, branch'in kod incelemesi | hepsi | ⏳ |
 
 Düşenler: O-02 (kod iptali zaten geçiriyor), O-03 (hata değil), O-07 (O-06 ile birleşti).
