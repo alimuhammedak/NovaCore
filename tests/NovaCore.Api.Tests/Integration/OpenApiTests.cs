@@ -92,8 +92,8 @@ public class OpenApiTests(NovaCoreApiFactory factory) : IClassFixture<NovaCoreAp
     [InlineData("/api/v1/auth/register", "email", "format", "email")]
     [InlineData("/api/v1/auth/password/forgot", "email", "format", "email")]
     [InlineData("/api/v1/auth/register", "email", "pattern", @"[^\s\u0085]")]
-    // A property with a pattern of its own keeps it, so that one asks for a character that isn't whitespace too.
-    [InlineData("/api/v1/products", "name", "pattern", @"^[\s\u0085]*[^\s\u0000\u0085][^\u0000]*$")]
+    // A property with a pattern of its own keeps it; [Required]'s goes next to it (OpenApiSchemaTests).
+    [InlineData("/api/v1/products", "name", "pattern", @"^[^\u0000]*$")]
     [InlineData("/api/v1/products", "description", "pattern", @"^[^\u0000]*$")]
     public async Task Request_schemas_carry_the_string_rules(string path, string property, string keyword, string value)
     {

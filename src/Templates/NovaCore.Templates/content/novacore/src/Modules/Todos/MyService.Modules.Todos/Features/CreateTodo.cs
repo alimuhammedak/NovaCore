@@ -16,11 +16,10 @@ namespace MyService.Modules.Todos.Features;
 /// </summary>
 public static class CreateTodo
 {
-    // The pattern refuses a NUL, which PostgreSQL can't store. It asks for a character that isn't whitespace too: the OpenAPI
-    // document shows it in place of the pattern it has for [Required].
+    // The pattern refuses a NUL, which PostgreSQL can't store.
     public sealed record Request(
         [property: Required, MaxLength(200)]
-        [property: RegularExpression(@"^[\s\u0085]*[^\s\u0000\u0085][^\u0000]*$", ErrorMessage = "The field {0} must not contain a NUL character.")]
+        [property: RegularExpression(@"^[^\u0000]*$", ErrorMessage = "The field {0} must not contain a NUL character.")]
         string Title);
 
     public sealed record Response(Guid Id);

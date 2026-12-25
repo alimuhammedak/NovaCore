@@ -37,10 +37,9 @@ public sealed record ChangePasswordRequest([property: Required] string CurrentPa
 /// <summary>The body of <c>POST /api/v1/admin/users/{userId}/roles</c>.</summary>
 /// <param name="Role">The name of an existing role.</param>
 public sealed record AssignRoleRequest(
-    // No NUL, which PostgreSQL refuses in a parameter, and a character that isn't whitespace: the OpenAPI document shows this
-    // pattern in place of the one it has for [Required].
+    // No NUL, which PostgreSQL refuses in a parameter.
     [property: Required, MaxLength(256)]
-    [property: RegularExpression(@"^[\s\u0085]*[^\s\u0000\u0085][^\u0000]*$", ErrorMessage = "The field {0} must not contain a NUL character.")]
+    [property: RegularExpression(@"^[^\u0000]*$", ErrorMessage = "The field {0} must not contain a NUL character.")]
     string Role);
 
 /// <summary>The body of <c>POST /api/v1/auth/session/login</c>: the password step of a project's own sign-in screen.</summary>

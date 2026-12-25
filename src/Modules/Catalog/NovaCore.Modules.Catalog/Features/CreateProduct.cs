@@ -18,7 +18,7 @@ public static class CreateProduct
 {
     public sealed record Request(
         [property: Required, MaxLength(200)]
-        [property: RegularExpression(ProductConfiguration.RequiredTextPattern, ErrorMessage = ProductConfiguration.TextError)]
+        [property: RegularExpression(ProductConfiguration.TextPattern, ErrorMessage = ProductConfiguration.TextError)]
         string Name,
         [property: MaxLength(2000)]
         [property: RegularExpression(ProductConfiguration.TextPattern, ErrorMessage = ProductConfiguration.TextError)]

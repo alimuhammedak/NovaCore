@@ -1717,8 +1717,13 @@
           "role": {
             "maxLength": 256,
             "minLength": 1,
-            "pattern": "^[\\s\\u0085]*[^\\s\\u0000\\u0085][^\\u0000]*$",
-            "type": "string"
+            "pattern": "^[^\\u0000]*$",
+            "type": "string",
+            "allOf": [
+              {
+                "pattern": "[^\\s\\u0085]"
+              }
+            ]
           }
         }
       },
@@ -1802,8 +1807,13 @@
           "name": {
             "maxLength": 200,
             "minLength": 1,
-            "pattern": "^[\\s\\u0085]*[^\\s\\u0000\\u0085][^\\u0000]*$",
-            "type": "string"
+            "pattern": "^[^\\u0000]*$",
+            "type": "string",
+            "allOf": [
+              {
+                "pattern": "[^\\s\\u0085]"
+              }
+            ]
           },
           "description": {
             "maxLength": 2000,
@@ -2652,8 +2662,13 @@
           "name": {
             "maxLength": 200,
             "minLength": 1,
-            "pattern": "^[\\s\\u0085]*[^\\s\\u0000\\u0085][^\\u0000]*$",
-            "type": "string"
+            "pattern": "^[^\\u0000]*$",
+            "type": "string",
+            "allOf": [
+              {
+                "pattern": "[^\\s\\u0085]"
+              }
+            ]
           },
           "description": {
             "maxLength": 2000,

@@ -60,7 +60,7 @@ public static class CoreWebExtensions
 
         services.AddOpenApi(options =>
         {
-            options.CreateSchemaReferenceId = SchemaReferenceIds.Create;
+            options.CreateSchemaReferenceId = new SchemaReferenceIds().Create;
             options
                 .AddDocumentTransformer<BearerSecuritySchemeTransformer>()
                 .AddOperationTransformer<AuthorizationResponsesTransformer>()
