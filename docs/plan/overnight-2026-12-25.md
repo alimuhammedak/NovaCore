@@ -42,7 +42,8 @@
 | O-28 | `OTEL_SERVICE_NAME` dikkate alınır | G-34 | ✅ `7ceecbe` |
 | O-29 | İnceleme bulguları, kimlik ve outbox: tekrarlanan damga çağıranın hesabına işlenir, `/logout-all` her hatada token iptal eder, iptal testleri önbelleği ve rolü de sınar, outbox temizliğinin hatası teslimatı yavaşlatmaz | inceleme | ✅ `3e04c1a` |
 | O-30 | İnceleme bulguları, OpenAPI ve araçlar: JSON Patch tek şema kalır, araç listesi `.config/`e taşınır (Dependabot yalnız orayı okur) | inceleme | ✅ `296a475` |
-| O-22 | Kapanış: şablon smoke testi, paket doğrulaması, coverage, branch'in kod incelemesi | hepsi | 🔄 |
+| O-22 | Kapanış: şablon smoke testi, paket doğrulaması, coverage, branch'in kod incelemesi | hepsi | ✅ `8fe10a5` |
+| O-31 | Üçüncü tur: mutation testinin sağ kalanları, kullanılmayan kod, çalışan Api ile uçtan uca deneme; bulunan küçük boşlukların düzeltilmesi. 04:50 UTC sonrası, 06:30 UTC sonrası yeni iş yok | yeni | ⏳ |
 
 Düşenler: O-02 (kod iptali zaten geçiriyor), O-03 (hata değil), O-07 (O-06 ile birleşti).
 
@@ -91,6 +92,7 @@ Düşenler: O-02 (kod iptali zaten geçiriyor), O-03 (hata değil), O-07 (O-06 i
 - 02:48 Kapanış: paket doğrulaması (0.3.0'a karşı) ve Release build yeşil, coverage koşuyor. Branch incelemesi (iki okuyan ajan) bitti: kritik ya da yüksek bulgu yok; altı bulgu koda karşı doğrulandı ve düzeltilecek: tekrarlanan güvenlik damgası çağıranın kopyasında eski kalıyor; outbox temizliği hatası teslimatı yavaşlatıyor; `/logout-all` kayıp olmayan hatada token'ları bırakıyor; iptal testlerinde önbellek ve rol eksik; JSON Patch şemaları bölünüyor; Dependabot kökteki `dotnet-tools.json`'ı görmüyor (`.config/` arıyor).
 - 02:52 Kapanış kapıları yeşil: paket doğrulaması, coverage (satır %97,7, dal %86; taban 96,6 ve 83,2), check-openapi, lisanslar, workflow lint. Şablon smoke testi düzeltmelerden sonra koşacak.
 - 03:21 O-29 ve O-30 bitti, üretim diff'i okundu; tam test 1072/1072, atlanan yok. Seçimler: `/logout-all` damga kaydedilemese de token'ları iptal eder ve 409 döner; outbox temizlik hatası uyarı olarak (olay 24) her turda loglanır; araç listesi iki yerde de `.config/dotnet-tools.json`. Son kapılar koşuyor (şablon smoke testi dahil).
+- 03:36 O-22 bitti, bütün kapılar yeşil: paket doğrulaması (0.3.0'a karşı), Release build, coverage (satır %97,7, dal %86,1; taban yükseltildi), check-openapi 0 hata 6 uyarı, lisanslar, workflow lint, şablonun 8 birleşimi. 5 saatlik limit %85'te: 04:50 UTC'de sıfırlanana kadar yalnız makine işi (mutation testi, kullanılmayan kod taraması); sonra üçüncü denetim turu (O-31).
 
 ## Devam ederken
 
