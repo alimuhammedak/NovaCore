@@ -78,6 +78,7 @@ Düşenler: O-02 (kod iptali zaten geçiriyor), O-03 (hata değil), O-07 (O-06 i
 - 01:29 İkinci denetim turu başladı (salt okunur, iki ajan): tüketicilerin (CRM-Nominal, MeshClick) etrafından dolaştığı eksikler; ilk turda bakılmayan alanlar. O-08 ve O-10 yazılıyor.
 - 01:56 O-08, O-10 bitti; tam test 1033/1033, şablonun 8 birleşimi derlendi ve testleri geçti, check-openapi yeşil. Makinedeki `~/.dotnet/toolResolverCache/1/dotnet-ef` silinmiş bir klasörü gösteriyor: repoda `dotnet ef` bu yüzden çalışmıyor (dokunulmadı, kullanıcıya).
 - 02:41 O-23…O-28 bitti, üretim diff'i okundu; O-20 ve O-09 yazıldı. Tam test 1062/1062, atlanan yok. Seçimler: PUT ve DELETE yeniden denenmeye devam eder; e-posta sınırı sabit 1 dk; `AdminEmail`'i zaten kullanan hesaba rol verilmez; `Logging:LogLevel` silindi (Serilog seviyeleri kodda sabit). Kalan: hesap ile rol kaydı arasında süreç çökerse hesap rolsüz kalır. GitHub'da private vulnerability reporting kapalı (kullanıcıya).
+- 02:48 Kapanış: paket doğrulaması (0.3.0'a karşı) ve Release build yeşil, coverage koşuyor. Branch incelemesi (iki okuyan ajan) bitti: kritik ya da yüksek bulgu yok; altı bulgu koda karşı doğrulandı ve düzeltilecek: tekrarlanan güvenlik damgası çağıranın kopyasında eski kalıyor; outbox temizliği hatası teslimatı yavaşlatıyor; `/logout-all` kayıp olmayan hatada token'ları bırakıyor; iptal testlerinde önbellek ve rol eksik; JSON Patch şemaları bölünüyor; Dependabot kökteki `dotnet-tools.json`'ı görmüyor (`.config/` arıyor).
 
 ## Devam ederken
 
