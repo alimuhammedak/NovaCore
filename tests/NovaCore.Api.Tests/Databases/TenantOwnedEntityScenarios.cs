@@ -72,6 +72,59 @@ public abstract class TenantOwnedEntityScenarios<TFixture>(TFixture fixture) : I
         Assert.Equal(ChecklistChanges.Unchanged, await StoredChecklistAsync(theirs));
     }
 
+    [Theory]
+    [MemberData(nameof(ChecklistChanges.All), MemberType = typeof(ChecklistChanges))]
+    public async Task A_detached_copy_that_claims_another_tenants_row_changes_nothing_it_owns(string change, string _)
+    {
+        var (mine, theirs) = (Guid.NewGuid(), Guid.NewGuid());
+        await Fixture.InScopeAsync(theirs, ChecklistChanges.AddAsync);
+
+        // Their checklist by its key, under the scope's tenant: the guard sees a row of its own.
+        var copy = await DetachedChecklistAsync(theirs);
+        copy.TenantId = mine;
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => Fixture.InScopeAsync(mine, notes => ChecklistChanges.SaveDetachedAsync(notes, copy, change)));
+
+        Assert.Equal(ChecklistChanges.Unchanged, await StoredChecklistAsync(theirs));
+    }
+
+    [Theory]
+    [InlineData("change an item")]
+    [InlineData("remove an item")]
+    [InlineData("change a nested item")]
+    [InlineData("add a nested item")]
+    [InlineData("remove a nested item")]
+    public async Task A_detached_copy_of_the_scopes_own_row_cant_change_another_tenants_item(string change)
+    {
+        var (mine, theirs) = (Guid.NewGuid(), Guid.NewGuid());
+        await Fixture.InScopeAsync(mine, ChecklistChanges.AddAsync);
+        await Fixture.InScopeAsync(theirs, ChecklistChanges.AddAsync);
+
+        // The checklist is the scope's own; the item in it is theirs, by its key.
+        var copy = await DetachedChecklistAsync(mine);
+        copy.Items[0] = (await DetachedChecklistAsync(theirs)).Items[0];
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => Fixture.InScopeAsync(mine, notes => ChecklistChanges.SaveDetachedAsync(notes, copy, change)));
+
+        Assert.Equal(ChecklistChanges.Unchanged, await StoredChecklistAsync(theirs));
+        Assert.Equal(ChecklistChanges.Unchanged, await StoredChecklistAsync(mine));
+    }
+
+    [Theory]
+    [MemberData(nameof(ChecklistChanges.All), MemberType = typeof(ChecklistChanges))]
+    public async Task A_detached_copy_of_the_scopes_own_row_is_saved(string change, string expected)
+    {
+        var mine = Guid.NewGuid();
+        await Fixture.InScopeAsync(mine, ChecklistChanges.AddAsync);
+
+        var copy = await DetachedChecklistAsync(mine);
+        await Fixture.InScopeAsync(mine, notes => ChecklistChanges.SaveDetachedAsync(notes, copy, change));
+
+        Assert.Equal(expected, await StoredChecklistAsync(mine));
+    }
+
+    // Its context is gone when it is returned.
+    private Task<TravelChecklist> DetachedChecklistAsync(Guid owner) =>
+        Fixture.InScopeAsync(tenant: null, notes => ChecklistChanges.ReadAsync(notes, owner));
+
     // Read across tenants, in a scope of none.
     private Task<string> StoredChecklistAsync(Guid owner) =>
         Fixture.InScopeAsync(tenant: null, notes => ChecklistChanges.DescribeAsync(notes, owner));

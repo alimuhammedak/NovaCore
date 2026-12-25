@@ -66,6 +66,9 @@ These are the NuGet packages a NovaCore host builds on (docs/plan/ANALYSIS.md §
   key). A changed owned entity leaves its owner's entry `Unchanged`, so `TenantWriteGuard` and
   `AuditableEntityInterceptor` find that owner through `OwnedEntityChanges` (by the ownership's foreign key: the owner's
   navigation no longer holds a removed one) and treat it as modified; a new rule about a saved row uses it too.
+  The token covers only an `UPDATE` of the table with the tenant, so the guard makes such an owner, and an entity in
+  several tables, write its tenant again; where the model doesn't let a save write it (part of a key) `TenantRow` looks
+  the row up. An owned type with a key of its own has its owner's key as a token too (`KeepUnderItsOwner`).
   `TenantData` (a singleton) deletes a tenant's rows from every module context, each in a scope of that tenant and
   one transaction, dependents first, with the module's own filters off by their names.
 
@@ -154,7 +157,7 @@ assembly that declares the request types, so each module calls it (root `CLAUDE.
 - **They are NuGet packages, so their public surface is tracked:**
   - Every public member has an XML doc comment. The docs also appear in consumers' OpenAPI documents (R-041), so
     describe behaviour and keep the claims true to the code.
-  - `PublicAPI.Shipped.txt` lists the API of the current release (0.3.0) and `PublicAPI.Unshipped.txt` every change since
+  - `PublicAPI.Shipped.txt` lists the API of the current release (0.3.1) and `PublicAPI.Unshipped.txt` every change since
     (RS0016/RS0017).
   - Package validation compares each package with the last release, but only where packing passes
     `-p:PackageValidationBaselineVersion=<v>`: `ci.yml`'s `package-validation` job and `release.yml`, each in its

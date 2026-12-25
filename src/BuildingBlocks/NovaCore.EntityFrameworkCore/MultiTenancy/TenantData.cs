@@ -94,13 +94,8 @@ public sealed class TenantData
     // The module's own filters (archived rows, say) are turned off by their names, the tenant filter stays on.
     private static Task<int> DeleteRowsOfAsync(IEntityType entityType, DbContext context, CancellationToken cancellationToken)
     {
-        var moduleFilters = entityType.GetDeclaredQueryFilters()
-            .Select(filter => filter.Key)
-            .OfType<string>()
-            .Where(name => !string.Equals(name, TenantQueryFilter.Name, StringComparison.Ordinal))
-            .ToArray();
         return (Task<int>)DeleteRows.MakeGenericMethod(entityType.ClrType)
-            .Invoke(null, BindingFlags.DoNotWrapExceptions, binder: null, [context, moduleFilters, cancellationToken], culture: null)!;
+            .Invoke(null, BindingFlags.DoNotWrapExceptions, binder: null, [context, TenantQueryFilter.OthersOf(entityType), cancellationToken], culture: null)!;
     }
 
     // The tenant filter narrows the delete to the scope's tenant.

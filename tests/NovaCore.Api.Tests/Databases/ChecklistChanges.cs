@@ -54,7 +54,23 @@ internal static class ChecklistChanges
     /// <summary>Saves <paramref name="change"/>, one of <see cref="All"/>, to the checklist of <paramref name="owner"/>.</summary>
     public static async Task<int> SaveAsync(NotesDbContext notes, Guid owner, string change)
     {
-        var checklist = await ReadAsync(notes, owner);
+        Apply(await ReadAsync(notes, owner), change);
+        return await notes.SaveChangesAsync(Cancellation);
+    }
+
+    /// <summary>
+    /// Saves <paramref name="change"/>, one of <see cref="All"/>, to <paramref name="copy"/>, a checklist another context
+    /// read: attached first, so only what the change touches is written.
+    /// </summary>
+    public static async Task<int> SaveDetachedAsync(NotesDbContext notes, TravelChecklist copy, string change)
+    {
+        notes.Attach(copy);
+        Apply(copy, change);
+        return await notes.SaveChangesAsync(Cancellation);
+    }
+
+    private static void Apply(TravelChecklist checklist, string change)
+    {
         var pack = checklist.Items[0];
         switch (change)
         {
@@ -72,8 +88,6 @@ internal static class ChecklistChanges
             case "remove a nested item": pack.Steps.RemoveAt(0); break;
             default: throw new ArgumentOutOfRangeException(nameof(change), change, "Not one of the known changes.");
         }
-
-        return await notes.SaveChangesAsync(Cancellation);
     }
 
     /// <summary>The checklist of <paramref name="owner"/>, whatever the scope's tenant.</summary>

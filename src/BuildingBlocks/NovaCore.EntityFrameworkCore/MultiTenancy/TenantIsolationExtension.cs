@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.EntityFrameworkCore.Metadata.Conventions;
 using Microsoft.EntityFrameworkCore.Metadata.Conventions.Infrastructure;
@@ -56,7 +57,8 @@ internal sealed class TenantConventionSetPlugin : IConventionSetPlugin
 /// Puts the tenant filter (<see cref="TenantQueryFilter"/>) on every <see cref="ITenantEntity"/> type of the model, once
 /// the module has configured it. EF Core filters only the root of an inheritance hierarchy and never an owned type, so a
 /// tenant entity that is neither a root nor filtered with its root fails the model instead of going unfiltered. The
-/// tenant is also a concurrency token, so a write reaches a row only in the tenant the tracked entity started with.
+/// tenant is also a concurrency token, so a write reaches a row only in the tenant the tracked entity started with; so is
+/// the owner's key on a row a tenant entity owns, which a write then reaches only under the owner it was tracked with.
 /// </summary>
 internal sealed class TenantQueryFilterConvention : IModelFinalizingConvention
 {
@@ -64,6 +66,9 @@ internal sealed class TenantQueryFilterConvention : IModelFinalizingConvention
     {
         foreach (var entityType in modelBuilder.Metadata.GetEntityTypes())
         {
+            if (entityType.IsOwned())
+                KeepUnderItsOwner(entityType);
+
             if (!typeof(ITenantEntity).IsAssignableFrom(entityType.ClrType))
                 continue;
 
@@ -101,6 +106,25 @@ internal sealed class TenantQueryFilterConvention : IModelFinalizingConvention
                 throw new InvalidOperationException(
                     $"The tenant filter ('{TenantQueryFilter.Name}') of {entityType.DisplayName()} can't be set: the model "
                     + "configures a filter of that name itself.");
+        }
+    }
+
+    // An owned type with a key of its own (OwnsMany with HasKey) is updated and deleted by that key alone: a detached copy
+    // of the scope's own row could hold another tenant's item. By default the owner's key is part of the item's.
+    private static void KeepUnderItsOwner(IConventionEntityType owned)
+    {
+        var owner = owned;
+        while (owner.FindOwnership() is { } ownership)
+            owner = ownership.PrincipalEntityType;
+        if (!typeof(ITenantEntity).IsAssignableFrom(owner.ClrType))
+            return;
+
+        foreach (var property in owned.FindOwnership()!.Properties.Where(property => !property.IsPrimaryKey()))
+        {
+            if (property.Builder.IsConcurrencyToken(true) is null)
+                throw new InvalidOperationException(
+                    $"{property.Name} of {owned.DisplayName()}, which a tenant entity owns, can't be made a concurrency token: "
+                    + "the model configures it as none itself. Leave it to NovaCore.");
         }
     }
 }

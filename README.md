@@ -43,7 +43,7 @@ iskelet üreten **şablon** (`BMD.NovaCore.Templates`). Paketler NovaCore'un sor
 
 ```bash
 # 1) Şablon paketi (nuget.org, token'sız)
-dotnet new install BMD.NovaCore.Templates::0.3.0
+dotnet new install BMD.NovaCore.Templates::0.3.1
 
 # 2) Proje
 dotnet new novacore -n SiparisServisi                    # kimlik sağlayıcı host'un içinde (--auth BuiltIn), SQL Server (--db SqlServer)
@@ -274,7 +274,8 @@ yeni varlıkta boş bırakılır). Başka bir şey gerekmez, `AddModuleDbContext
   başka kuruma taşıyan ya da kurumsuz kapsamda kurum satırı yazan kayıt `InvalidOperationException` atar (yalnız
   satırın sahip olduğu bir owned entity değişse de); `TenantId`
   bir concurrency token'dır, `UPDATE`/`DELETE` satırı kurumuyla birlikte arar: başka kurumun satırını anahtarıyla adlayıp
-  bu kurumu taşıyan kopuk bir kopya hiçbir şeyi değiştirmez, kayıt `DbUpdateConcurrencyException` atar;
+  bu kurumu taşıyan kopuk bir kopya hiçbir şeyi değiştirmez, kayıt `DbUpdateConcurrencyException` atar (o satırın kendi
+  tablosundaki owned entity'leri için de);
 - parametresiz `IgnoreQueryFilters()` kurum varlığı olan context'te hata verir; modülün kendi adlı filtresini kapatmak
   (`IgnoreQueryFilters(["Unarchived"])`) kurum filtresini yerinde bırakır.
 
@@ -1351,14 +1352,14 @@ MTP moduna alır. Çözüm `--solution` ile verilir, xUnit'in kendi seçenekleri
    (BuildingBlocks kaynağı, plan belgeleri, `.claude/`, `release.yml`, PublicAPI dosyaları) şablona girmez. Kurulum ve
    kullanım: [Yeni Proje (Tüketici Rehberi)](#yeni-proje-tüketici-rehberi).
    ```bash
-   dotnet new install BMD.NovaCore.Templates::0.3.0
+   dotnet new install BMD.NovaCore.Templates::0.3.1
    dotnet new novacore -n YeniProje --auth BuiltIn   # ya da External: yalnızca Jwt:Authority, kimlik sağlayıcı yok
    ```
 2. **Lokal/özel NuGet paketi (BuildingBlocks için):** yalnızca stabil çekirdeği versiyonlu paketleyip
    bir bug fix'i tüm projelere yayın.
    ```bash
-   dotnet pack NovaCore.slnx -c Release -o ./artifacts                               # 0.3.0
-   dotnet pack NovaCore.slnx -c Release -o ./artifacts --version-suffix preview.1    # 0.3.0-preview.1
+   dotnet pack NovaCore.slnx -c Release -o ./artifacts                               # 0.3.1
+   dotnet pack NovaCore.slnx -c Release -o ./artifacts --version-suffix preview.1    # 0.3.1-preview.1
    # artifacts/ klasörünü lokal feed olarak ekleyin, sonra: dotnet add package BMD.NovaCore.AspNetCore (ve ihtiyaca göre diğerleri)
    ```
    - Sekiz kütüphane paketi ve şablon paketi üretilir: çekirdek `BMD.NovaCore.Abstractions`, `BMD.NovaCore.AspNetCore`,
@@ -1379,7 +1380,7 @@ MTP moduna alır. Çözüm `--solution` ile verilir, xUnit'in kendi seçenekleri
      yayından sonra ikisi birlikte yayımlanan sürüme yükseltilir.** `Directory.Build.props`'a yazılmaz: baseline her
      restore'da `PackageDownload` olur ve pack etmeyen her restore da önceki sürümün paketlerini indirirdi (RESEARCH
      R-162). Baseline paketleri nuget.org'dan iner; yerelde baseline'la pack de token istemez.
-   - Yayın `.github/workflows/release.yml` ile yapılır. `VersionPrefix` ile eşleşen bir `v*` tag'i (ör. `v0.3.0`; önizleme için `v0.3.0-preview.1`) nuget.org'a push eder (DECISIONS D-108).
+   - Yayın `.github/workflows/release.yml` ile yapılır. `VersionPrefix` ile eşleşen bir `v*` tag'i (ör. `v0.3.1`; önizleme için `v0.3.1-preview.1`) nuget.org'a push eder (DECISIONS D-108).
      `build` job'u yalnızca okuma izniyle derler, test eder, pack eder ve kütüphane başına bir CycloneDX SBOM'u üretir.
      `publish` job'u `release` environment'ında sahibinin onayını bekler; paketlerin build provenance'ını imzalar
      (`actions/attest`) ve `.snupkg`'leriyle push eder (DECISIONS D-051 (6)). nuget.org anahtarı saklanmaz: Trusted

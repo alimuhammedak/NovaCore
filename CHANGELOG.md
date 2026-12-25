@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-25
+
 ### Added
 
 - Multi-tenancy: `TenantDirectory.MemberAsync(tenant, subject, ct)` returns one member with the roles held in the tenant,
@@ -96,6 +98,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tenant isolation: a save that adds, changes or removes only an owned entity (`OwnsOne`, `OwnsMany`, nested ones too) of
   another tenant's row, or of any tenant's row in a scope without a tenant, is refused like a change of the row itself.
   It was saved without an error when the row had been read across tenants.
+- Tenant isolation: a detached copy (`Attach`, `Update`) can no longer change what another tenant's row owns in a table of
+  its own (`OwnsMany`, or `OwnsOne` with `ToTable`), nor that row's columns in a second table (`UseTptMappingStrategy`,
+  `SplitToTable`). It could when it claimed the scope's tenant for the row, or put the other tenant's owned item under a
+  row of its own: these tables' statements named no tenant. The save fails with `DbUpdateConcurrencyException`, as it
+  already did for the row's own columns. A save that changes only such an owned entity now also updates its owner's row (the
+  tenant, to the same value), or looks the owner up first when the tenant is part of a key. The owner's key on an owned
+  type with a key of its own is a concurrency token; no migration.
 - Tenant isolation: a tenant entity whose model configures a query filter of its own under the tenant filter's name
   (`TenantQueryFilter.Name`) fails the model, as intended. The tenant filter silently replaced it, so the module's rule was
   lost; tenants stayed isolated.
