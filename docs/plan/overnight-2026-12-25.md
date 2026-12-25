@@ -27,19 +27,19 @@
 | O-15 | Metinde NUL 400 döner | G-19 | ✅ `23b11c9` |
 | O-18 | `PaginationRequest` varsayılanları | G-20 | ✅ `f2773fe` |
 | O-19 | Eşzamanlı üye ekleme | G-21 | ✅ `8252133` |
-| O-08 | OpenAPI şema dönüştürücüleri | G-08 | 🔄 |
+| O-08 | OpenAPI şema dönüştürücüleri | G-08 | ✅ `c55feb2` |
 | O-17 | Kalan test boşlukları | G-24 | ✅ `74c6b12` |
 | O-20 | Belge düzeltmeleri, ölü `Logging` bölümü | G-22, G-25 | ⏳ |
 | O-21 | Haftalık CI koşusu (repo ve şablon) | G-26 | ✅ `499db38` |
 | O-09 | `SECURITY.md` | G-10 | ⏳ |
-| O-10 | Şablon: Dependabot NuGet, `CompleteTodo` eşzamanlılığı | G-11, G-13 | 🔄 |
+| O-10 | Şablon: Dependabot NuGet, `CompleteTodo` eşzamanlılığı | G-11, G-13 | ✅ `94738f7` |
 | O-11 | Coverage toleransı tamsayıyla | G-12 | ✅ `429dadd` |
-| O-23 | İki tüketicinin de etrafından dolaştığı iki ekleyici parça: `TenantDirectory.MemberAsync` ve public `IdentityRoles` | G-28 | ⏳ |
-| O-25 | Giden HTTP: POST ve PATCH kendiliğinden yeniden denenmez | G-31 | ⏳ |
-| O-27 | E-posta kuyruğu: takılan tek gönderim bütün hesap postasını durdurmaz (sabit zaman aşımı) | G-33 | ⏳ |
-| O-26 | Kimlik: kaybedilen rol ataması tekrarlanır, ilk yönetici tek transaction'da açılır, şifre değişince oturum iptali istek iptaline takılmaz | G-32 | ⏳ |
-| O-24 | Kurum silme: TPC eşlemeli veri sessizce kalmaz, hata verir | G-30 | ⏳ |
-| O-28 | `OTEL_SERVICE_NAME` dikkate alınır | G-34 | ⏳ |
+| O-23 | İki tüketicinin de etrafından dolaştığı iki ekleyici parça: `TenantDirectory.MemberAsync` ve public `IdentityRoles` | G-28 | 🔄 |
+| O-25 | Giden HTTP: POST ve PATCH kendiliğinden yeniden denenmez | G-31 | 🔄 |
+| O-27 | E-posta kuyruğu: takılan tek gönderim bütün hesap postasını durdurmaz (sabit zaman aşımı) | G-33 | 🔄 |
+| O-26 | Kimlik: kaybedilen rol ataması tekrarlanır, ilk yönetici tek transaction'da açılır, şifre değişince oturum iptali istek iptaline takılmaz | G-32 | 🔄 |
+| O-24 | Kurum silme: TPC eşlemeli veri sessizce kalmaz, hata verir | G-30 | 🔄 |
+| O-28 | `OTEL_SERVICE_NAME` dikkate alınır | G-34 | 🔄 |
 | O-22 | Kapanış: şablon smoke testi, paket doğrulaması, coverage, branch'in kod incelemesi | hepsi | ⏳ |
 
 Düşenler: O-02 (kod iptali zaten geçiriyor), O-03 (hata değil), O-07 (O-06 ile birleşti).
@@ -76,6 +76,7 @@ Düşenler: O-02 (kod iptali zaten geçiriyor), O-03 (hata değil), O-07 (O-06 i
 - 01:08 O-05, O-21, O-11 bitti, diff okundu; tam test 988/988, geri yüklemede NU19xx yok. PostgreSQL 19 (#64) bilerek alınmadı. Haftalık koşu GitHub'da ancak `main`'e girince görülür.
 - 01:29 O-16, O-17 bitti: her test, koruduğu satır bozulunca kırmızı görüldü; tam test 1017/1017. Testler gerçek bir hata buldu ve kapattı: kurum filtresinin adını kullanan modül filtresi reddedilmek yerine sessizce kayboluyordu.
 - 01:29 İkinci denetim turu başladı (salt okunur, iki ajan): tüketicilerin (CRM-Nominal, MeshClick) etrafından dolaştığı eksikler; ilk turda bakılmayan alanlar. O-08 ve O-10 yazılıyor.
+- 01:56 O-08, O-10 bitti; tam test 1033/1033, şablonun 8 birleşimi derlendi ve testleri geçti, check-openapi yeşil. Makinedeki `~/.dotnet/toolResolverCache/1/dotnet-ef` silinmiş bir klasörü gösteriyor: repoda `dotnet ef` bu yüzden çalışmıyor (dokunulmadı, kullanıcıya).
 
 ## Devam ederken
 
