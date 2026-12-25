@@ -21,19 +21,19 @@
 | O-04 | Outbox: düşen context geri çekilir (10, 20, 40, 60 sn) | G-04 | ✅ `94ec611` |
 | O-12 | Kimlik: kaybedilen kayıt başarı diye dönmez (rol silme, her yerden çık, 2FA) | G-14…G-16 | ✅ `4ff361e` |
 | O-13 | Kimlik: kilitlenme sayacı paralel denemede eksilmez | G-17 | ✅ `7abd191` |
-| O-14 | Outbox: yazılamayan hata metni modülü tıkamaz | G-18 | 🔄 |
-| O-05 | Bağımlılıklar: Dependabot güncellemeleri tek seferde (postgres 19 hariç), codeql grubu, compose ana sürümleri yok sayılır | G-09, G-27 | ⏳ |
+| O-14 | Outbox: yazılamayan hata metni modülü tıkamaz | G-18 | ✅ `30fe786` |
+| O-05 | Bağımlılıklar: Dependabot güncellemeleri tek seferde (postgres 19 hariç), codeql grubu, compose ana sürümleri yok sayılır | G-09, G-27 | 🔄 |
 | O-16 | Güvenlik testleri (önce üretim satırı bozulup testin yakaladığı görülür) | G-23 | ⏳ |
-| O-15 | Metinde NUL 400 döner | G-19 | 🔄 |
-| O-18 | `PaginationRequest` varsayılanları | G-20 | 🔄 |
-| O-19 | Eşzamanlı üye ekleme | G-21 | 🔄 |
+| O-15 | Metinde NUL 400 döner | G-19 | ✅ `23b11c9` |
+| O-18 | `PaginationRequest` varsayılanları | G-20 | ✅ `f2773fe` |
+| O-19 | Eşzamanlı üye ekleme | G-21 | ✅ `8252133` |
 | O-08 | OpenAPI şema dönüştürücüleri | G-08 | ⏳ |
 | O-17 | Kalan test boşlukları | G-24 | ⏳ |
 | O-20 | Belge düzeltmeleri, ölü `Logging` bölümü | G-22, G-25 | ⏳ |
-| O-21 | Haftalık CI koşusu (repo ve şablon) | G-26 | ⏳ |
+| O-21 | Haftalık CI koşusu (repo ve şablon) | G-26 | 🔄 |
 | O-09 | `SECURITY.md` | G-10 | ⏳ |
 | O-10 | Şablon: Dependabot NuGet, `CompleteTodo` eşzamanlılığı | G-11, G-13 | ⏳ |
-| O-11 | Coverage toleransı tamsayıyla | G-12 | ⏳ |
+| O-11 | Coverage toleransı tamsayıyla | G-12 | 🔄 |
 | O-22 | Kapanış: şablon smoke testi, paket doğrulaması, coverage, branch'in kod incelemesi | hepsi | ⏳ |
 
 Düşenler: O-02 (kod iptali zaten geçiriyor), O-03 (hata değil), O-07 (O-06 ile birleşti).
@@ -62,6 +62,7 @@ Düşenler: O-02 (kod iptali zaten geçiriyor), O-03 (hata değil), O-07 (O-06 i
 - 22:23 Kullanıcının 22:02 tarihli mesajı okundu: iş yerelde kalır. Branch o ana kadar GitHub'a push edilmişti (son push `44d9e37`); uzak branch silinmedi, karar kullanıcının.
 - 23:54 Limit sıfırlandı. Dört okuyan ve O-04 yazanı koştu; bulgular audit dosyasına işlendi, tablo yeniden sıralandı.
 - 00:24 O-04, O-12, O-13 bitti ve üretim diff'i okundu; tam test 947/947, atlanan yok. Kaybedilen kayıt 409 döner; güvenlik damgası ve kilitlenme sayacı en çok 5 kez taze hesapla tekrarlanır (`LostWriteRepeatingUsers`, internal). Bilinen kalan: yeni açılan hesabın `User` rolü ve seeder'ın Administrator ataması aynı yarışta sessizce düşebilir.
+- 00:58 O-14, O-15, O-18, O-19 bitti, üretim diff'i okundu; tam test 988/988. `eng/openapi-breaking-accepted.txt`'e üç satır eklendi (NUL artık 400; betiğin kendi yolu). Kalan: `TenantDirectory`'de kurum adı ve subject'te NUL PostgreSQL'de hâlâ hata atar.
 
 ## Devam ederken
 
