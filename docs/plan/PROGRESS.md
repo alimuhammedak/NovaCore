@@ -32,6 +32,7 @@
 | 10 | ✅ tamam; `v0.2.0` yayımlandı (2026-11-28, kullanıcı onayı, tag PR #57'nin merge commit'i `1db1187` üzerinde, release.yml yeşil, 9 paket GitHub Packages'ta) | `faz/10-surum-0.2.0` (`main`'den, `21a3c7e`) | 2026-11-28 | 2026-11-28 | 2026-11-28 (D-106 (3) ön onayı, PR #50 merge commit'i `9028e20`; CI yeşil) |
 | 0.2.1 bakımı | ✅ merge edildi; ayrıca yayımlanmadı, içeriği 0.3.0 ile çıktı (D-110 (1)) | `bakim/0.2.1` (`main`'den) | 2026-12-24 | 2026-12-24 | 2026-12-24 (kullanıcı isteği, PR #81 merge commit'i `547df5f`; CI yeşil, 838/838) |
 | 11 | ✅ merge ve yayın tamam: `v0.3.0` nuget.org'da | `faz/11-tuketici-parcalari` (`bakim/0.2.1`'den) | 2026-12-24 | 2026-12-24 | 2026-12-25 (kullanıcı isteği, PR #82 merge commit'i `760862f`; CI yeşil, 885/885) |
+| 0.3.1 (gece denetimi, `overnight-2026-12-25.md`) | 🔄 PR #84; yayın kullanıcıda | `feat/overnight-gaps` (`main`'den) | 2026-12-25 | 2026-12-25 | CI yeşil olunca (kullanıcı isteği). Yama numarası kullanıcının kararı: yeni public API de var (`MemberAsync`, `IdentityRoles`), D-089 (1) buna minor der |
 
 Durum değerleri: `⏳ başlamadı` · `🔄 devam ediyor` · `⏸ duraklatıldı` (devir notuna bak) · `✅ tamam`
 

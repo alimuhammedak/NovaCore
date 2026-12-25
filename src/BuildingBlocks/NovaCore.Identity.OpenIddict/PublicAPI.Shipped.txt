@@ -221,3 +221,6 @@ NovaCore.Identity.OpenIddict.AccountEmailKind.PasswordResetLink = 2 -> NovaCore.
 NovaCore.Identity.OpenIddict.AccountEmailKind.PasswordSetup = 1 -> NovaCore.Identity.OpenIddict.AccountEmailKind
 NovaCore.Identity.OpenIddict.IEmailSender.SendAsync(NovaCore.Identity.OpenIddict.AccountEmail! email, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 override NovaCore.Identity.OpenIddict.AccountEmail.ToString() -> string!
+NovaCore.Identity.OpenIddict.IdentityRoles
+const NovaCore.Identity.OpenIddict.IdentityRoles.Administrator = "Administrator" -> string!
+const NovaCore.Identity.OpenIddict.IdentityRoles.User = "User" -> string!

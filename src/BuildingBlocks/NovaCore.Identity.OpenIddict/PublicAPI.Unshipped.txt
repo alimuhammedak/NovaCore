@@ -1,4 +1,1 @@
 #nullable enable
-NovaCore.Identity.OpenIddict.IdentityRoles
-const NovaCore.Identity.OpenIddict.IdentityRoles.Administrator = "Administrator" -> string!
-const NovaCore.Identity.OpenIddict.IdentityRoles.User = "User" -> string!

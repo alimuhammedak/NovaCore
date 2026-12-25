@@ -1,2 +1,1 @@
 #nullable enable
-NovaCore.MultiTenancy.TenantDirectory.MemberAsync(System.Guid tenantId, string! subject, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<NovaCore.MultiTenancy.TenantMember?>!

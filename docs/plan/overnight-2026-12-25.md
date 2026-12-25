@@ -46,6 +46,7 @@
 | O-31 | Üçüncü tur: mutation testinin sağ kalanları, kullanılmayan kod, çalışan Api ile uçtan uca deneme; bulunan küçük boşlukların düzeltilmesi. 04:50 UTC sonrası, 06:30 UTC sonrası yeni iş yok | yeni | ✅ `6b8c0a0` |
 | O-32 | Dördüncü tur: kurum izolasyonu, outbox ve audit'te beş hata (yalnız owned entity değişen satır; kopan varlığın event'i; silinen üyenin önbellekteki erişimi; PostgreSQL'de UTC olmayan `cutoff`) | yeni | ✅ `95e36e0` |
 | O-33 | README rehberinin koda karşı denetimi: derlenmeyen iki örnek, yanlış `DELETE` yolu, eksik anonim uç listesi | yeni | ✅ `0c80ae8` |
+| O-34 | Kopuk kopya başka kurumun owned satırını ya da ikinci tablodaki (TPT) sütunlarını değiştiremez; sürüm 0.3.1 (kullanıcının isteği, 2026-12-25) | SONRAYA | ✅ `8fe4a1e` |
 
 Düşenler: O-02 (kod iptali zaten geçiriyor), O-03 (hata değil), O-07 (O-06 ile birleşti).
 
