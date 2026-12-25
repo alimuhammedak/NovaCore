@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
 using NovaCore.Identity.OpenIddict;
 using Xunit;
 
@@ -94,6 +95,35 @@ public sealed class EmailQueueTests
         Assert.DoesNotContain("fails-first", failure, StringComparison.Ordinal);
     }
 
+    // SmtpClient.Timeout doesn't apply to its async sends, so a mail server that stops answering holds a send forever. The
+    // queue gives each one a minute, also when the sender ignores its token.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_send_that_never_finishes_is_given_up_after_a_minute_and_the_next_email_goes(bool honorsToken)
+    {
+        var sender = new HangingOnceEmailSender(honorsToken);
+        var clock = new FakeTimeProvider(TimeProvider.System.GetUtcNow());
+        using var log = new LogCapture();
+        await using var host = await IdentityServerTestHost.StartAsync(configure: builder =>
+        {
+            builder.Services.AddSingleton<TimeProvider>(clock);
+            builder.Services.AddSingleton<IEmailSender>(sender);
+            builder.Logging.AddProvider(log);
+        });
+        var client = host.CreateClient();
+        await client.PostAsJsonAsync("/api/v1/auth/register", new { email = "hangs-first@novacore.test", password = Password });
+        await client.PostAsJsonAsync("/api/v1/auth/register", new { email = "after-the-hang@novacore.test", password = Password });
+        await sender.Hanging.WaitAsync(ResponseTimeout, TestContext.Current.CancellationToken);
+
+        clock.Advance(TimeSpan.FromSeconds(59));
+        Assert.DoesNotContain(log.Messages, message => message.StartsWith("Sending an email failed", StringComparison.Ordinal));
+        clock.Advance(TimeSpan.FromSeconds(1));
+
+        await sender.Delivered.WaitForAsync(email => string.Equals(email.To, "after-the-hang@novacore.test", StringComparison.Ordinal));
+        Assert.Single(log.Messages, message => message.StartsWith("Sending an email failed", StringComparison.Ordinal));
+    }
+
     // A queue that waited for room when full would hold up exactly the requests that send an email, and its timing would
     // reveal accounts again: with the mail server stuck, the email that doesn't fit is dropped and logged instead.
     [Fact]
@@ -144,6 +174,21 @@ public sealed class EmailQueueTests
             await _gate.Task.WaitAsync(cancellationToken);
             await Delivered.SendAsync(toEmail, subject, htmlBody, cancellationToken);
         }
+    }
+
+    // A mail server that stops answering during the first send.
+    private sealed class HangingOnceEmailSender(bool honorsToken) : IEmailSender
+    {
+        private readonly TaskCompletionSource _hanging = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public CapturingEmailSender Delivered { get; } = new();
+
+        public Task Hanging => _hanging.Task;
+
+        public Task SendAsync(string toEmail, string subject, string htmlBody, CancellationToken cancellationToken = default) =>
+            _hanging.TrySetResult()
+                ? Task.Delay(Timeout.Infinite, honorsToken ? cancellationToken : CancellationToken.None)
+                : Delivered.SendAsync(toEmail, subject, htmlBody, cancellationToken);
     }
 
     private sealed class FailingOnceEmailSender : IEmailSender

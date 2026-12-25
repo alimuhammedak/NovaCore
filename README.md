@@ -1063,7 +1063,8 @@ Keycloak kullanıcıları için bir `IPermissionResolver` kaydeder.
   sayılır, böylece sınırı aşan her adres hesabı olsun olmasın aynı 429'u alır (`Retry-After` da yalnız o adresin kendi
   istek penceresinden hesaplanır); IP değiştiren biri bir posta kutusunu dolduramaz, sahibinin sıfırlama kodunu tekrar tekrar değiştiremez.
   Kuyruk bellek içindedir: süreç dururken kuyrukta kalan e-posta kaybolur, kullanıcı linki yeniden ister; gönderim
-  hatası loglanır, istek etkilenmez. Kuyruk doluysa (1000, posta sunucusu takıldığında) istek beklemez: e-posta düşer
+  hatası loglanır, istek etkilenmez. Bir gönderim bir dakikayı aşarsa iptal edilir, loglanır ve sıradaki e-posta gider;
+  gönderici aldığı `CancellationToken`'ı posta istemcisine geçirmelidir. Kuyruk doluysa (1000, posta sunucusu takıldığında) istek beklemez: e-posta düşer
   ve loglanır. `change-password`'da yanlış mevcut parola da lockout sayacını artırır; kilitli
   hesapta parola değişmez.
 - **Kendi metninle e-posta:** `IEmailSender`'ın `SendAsync(AccountEmail, CancellationToken)` üyesini uygula. `AccountEmail`

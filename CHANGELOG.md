@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Identity provider: an email send that never finishes no longer holds up every later account email until a restart. Each
+  `IEmailSender` call gets one minute: then its token is cancelled, the failure is logged (event 32) and the next email
+  goes, also when the sender ignores the token.
 - Reference modules: a payment whose amount (price times quantity) the `decimal(18,2)` column can't hold is a 400
   (`payment.amount_too_large`) instead of a 500 on SQL Server.
 - Reference modules: `GET /api/v1/products?search=` takes `%`, `_` and `[` as text, not as wildcards.

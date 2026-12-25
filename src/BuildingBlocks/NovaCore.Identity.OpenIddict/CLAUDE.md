@@ -70,7 +70,8 @@ over, plus the provider's own. Design sources: OWASP Authentication / Password S
   for the mail server: they queue the email (`EmailQueue`, a bounded in-memory channel read by a `BackgroundService`
   that sends through the host's `IEmailSender`, one at a time), so the response time doesn't reveal the account either
   (F6b.6a, R-105, ASVS 6.3.8). A queued email is lost if the process stops; a failed send is logged without the address
-  or the body. A full queue never makes the request wait (that would reveal the account again): the email is dropped
+  or the body, and so is one that takes longer than a minute (its token is cancelled and the queue goes on, also when the
+  sender ignores the token). A full queue never makes the request wait (that would reveal the account again): the email is dropped
   and logged (D-055 (1)). Send new emails the same way, never by awaiting `IEmailSender` in a handler.
   **The email is typed** (D-111 (3)): the queue carries an `AccountEmail` (kind, address, subject, HTML, and the link or
   the code on its own) and calls `IEmailSender.SendAsync(AccountEmail, CancellationToken)`, whose default body falls back
