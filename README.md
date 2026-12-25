@@ -53,8 +53,8 @@ dotnet new novacore -n SiparisServisi --multitenancy     # birçok kuruma satıl
 cd SiparisServisi && dotnet build && dotnet test         # veritabanı sunucusu gerekmez: testler SQLite kullanır
 ```
 
-- 0.2.0 ve öncesinin şablonu yalnız GitHub Packages'tadır ve bir token ister (DECISIONS D-050, D-108); 0.2.1'den
-  itibaren şablon da nuget.org'dadır.
+- nuget.org'daki ilk şablon 0.3.0'dır. 0.2.0 ve öncesinin şablonu yalnız GitHub Packages'tadır ve bir token ister
+  (DECISIONS D-050, D-108); 0.2.1 ayrı yayımlanmadı, değişiklikleri 0.3.0'dadır.
 - **Paket ID'leri `BMD.NovaCore.*`, içlerindeki assembly ve namespace'ler `NovaCore.*`'dır** (`BMD.NovaCore.AspNetCore` →
   `using NovaCore.AspNetCore;`). nuget.org'da başka sahiplerin `NovaCore.*` paketleri var; üretilen `nuget.config`
   her paketi yalnızca nuget.org'dan alır. Sonradan eklenen bir kaynak kendi `packageSourceMapping` kaydını ister.
@@ -576,9 +576,9 @@ Gereksinim: **.NET 10 SDK**, tam olarak `global.json`'daki sürüm (10.0.405; `r
 dotnet build
 dotnet test
 
-# 2) Migration'ları uygula (modül başına ayrı şema: catalog / payments / identity)
+# 2) Migration'ları uygula (context başına ayrı şema: catalog / payments / identity / tenancy)
 dotnet tool restore
-for context in CatalogDbContext PaymentsDbContext IdentityServerDbContext; do
+for context in CatalogDbContext PaymentsDbContext IdentityServerDbContext MultiTenancyDbContext; do
   dotnet ef database update --project src/Api/NovaCore.Api --startup-project src/Api/NovaCore.Api --context "$context"
 done
 
@@ -773,7 +773,8 @@ NovaCore.slnx
 │   │   ├── NovaCore.Serilog/             # eklenti: AddCoreLogging (Console + opsiyonel Seq)
 │   │   ├── NovaCore.OpenTelemetry/       # eklenti: AddCoreObservability (logs + metrics + tracing, OTLP)
 │   │   ├── NovaCore.Scalar/              # eklenti: MapCoreScalar (Scalar UI, yalnızca Development)
-│   │   └── NovaCore.Identity.OpenIddict/ # eklenti: AddCoreIdentityServer/MapCoreIdentityServer (OIDC sağlayıcı: Identity + OpenIddict)
+│   │   ├── NovaCore.Identity.OpenIddict/ # eklenti: AddCoreIdentityServer/MapCoreIdentityServer (OIDC sağlayıcı: Identity + OpenIddict)
+│   │   └── NovaCore.MultiTenancy/        # eklenti: kurumlar ve üyelikler, kurumu route'tan ve üyelikten çözme
 │   │
 │   ├── Modules/
 │   │   ├── Catalog/
@@ -786,12 +787,14 @@ NovaCore.slnx
 │   ├── Api/
 │   │   └── NovaCore.Api/           # Program.cs: composition root, her şeyi açıkça ekler; veritabanını seçer (SQL Server)
 │   │       ├── Catalog/ Payments/  # modüllerin SQL Server migration'ları + design-time factory'leri
-│   │       └── Identity/           # kimlik sağlayıcının migration'ları + design-time factory (schema: identity)
+│   │       ├── Identity/           # kimlik sağlayıcının migration'ları + design-time factory (schema: identity)
+│   │       └── MultiTenancy/       # kurumların ve üyeliklerin migration'ları + design-time factory (schema: tenancy)
 │   │
 │   └── Templates/
 │       └── NovaCore.Templates/     # `dotnet new novacore` şablon paketi (BMD.NovaCore.Templates); şablon content/novacore'da
 │
 └── tests/
+    ├── NovaCore.Domain.Tests/      # domain ve NovaCore.Abstractions unit testleri; mutation testi bunlara karşı koşar
     └── NovaCore.Api.Tests/         # unit + integration (WebApplicationFactory) + architecture testleri;
                                     # SqlServer/ ve PostgreSql/: gerçek veritabanı katmanları (PostgreSQL migration'ları dahil)
 ```
@@ -1214,6 +1217,8 @@ geçerdi. 2FA'sı açık son admin rolünü kaybedemez (409).
 }
 ```
 Çevre değişkeni `OTEL_EXPORTER_OTLP_ENDPOINT` doluysa log, trace ve metrikler OTLP ile dışa aktarılır (ör. Aspire Dashboard, bir OTel collector).
+Bu host'ta log'lar OTLP'ye değil Serilog'dan gider (`AddCoreLogging`); seviyeleri kodda sabittir (Information; ASP.NET Core
+ve EF Core için Warning), `Logging:LogLevel` onları değiştirmez.
 Servisin adı ve sürümü koddan gelir; `OTEL_SERVICE_NAME` ve `OTEL_RESOURCE_ATTRIBUTES` (ör. `service.version=...`) verilirse onlar geçerlidir.
 
 > `Jwt:Authority` her ortamda zorunludur; Development dışında mutlak bir `https` URI olmalıdır.
@@ -1289,7 +1294,7 @@ Alternatif: `Database:ApplyMigrations=true` ile uygulama açılışta tüm modü
 
 ```bash
 dotnet test
-dotnet test -- --filter-class "*.CatalogEndpointsTests"    # tek sınıf (--filter-method: tek test)
+dotnet test --project tests/NovaCore.Api.Tests -- --filter-class "*.CatalogEndpointsTests"    # tek sınıf (--filter-method: tek test)
 ```
 Testler xUnit v3 (4.x) ile **Microsoft.Testing.Platform** üzerinde koşar: `global.json`'daki `test.runner`, `dotnet test`'i
 MTP moduna alır. Çözüm `--solution` ile verilir, xUnit'in kendi seçenekleri `--`'dan sonra gelir.
@@ -1355,7 +1360,7 @@ MTP moduna alır. Çözüm `--solution` ile verilir, xUnit'in kendi seçenekleri
    - **Paket ID'leri `BMD.` önekini taşır, içlerindeki assembly ve namespace'ler `NovaCore.*`'dır** (`BMD.NovaCore.AspNetCore`
      → `using NovaCore.AspNetCore;`). nuget.org'da başka sahiplerin `NovaCore.*` paketleri var (`NovaCore.AspNetCore`,
      `NovaCore.Templates` dahil); paket ID'si her yerde benzersiz olmalı (DECISIONS D-041). Üretilen projenin
-     `nuget.config`'i `BMD.NovaCore.*`'ı yalnızca GitHub feed'ine eşler (package source mapping).
+     `nuget.config`'i her paketi yalnızca nuget.org'dan alır (package source mapping).
    - Sürüm `Directory.Build.props`'taki `VersionPrefix`'ten gelir. API kararlı olana kadar 0.x kalır.
    - Her paket XML dokümanını, `src/PACKAGE.md`'den gelen README'yi, MIT lisans ifadesini ve repo linkini taşır. Yanında bir `.snupkg` sembol paketi üretilir.
    - Public API `PublicAPI.*.txt` dosyalarında izlenir. İzlenmeyen bir değişiklik build'i kırar. Her sürüm

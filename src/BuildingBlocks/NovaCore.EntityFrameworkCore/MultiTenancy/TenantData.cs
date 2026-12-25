@@ -110,7 +110,8 @@ public sealed class TenantData
 
     // The root tenant entity types with a table in their hierarchy, each after every one that points at it: a type is
     // deleted once its dependents are. An abstract TPC root has no table, only its derived types do: it stays in, so EF
-    // Core refuses its delete instead of the rows staying unnoticed. Types that point at each other keep the model's order; the database then decides (a cascade).
+    // Core refuses its delete instead of the rows staying unnoticed. Types that point at each other keep the model's
+    // order; the database then decides (a cascade).
     private static List<IEntityType> InDeletionOrder(IModel model)
     {
         var types = model.GetEntityTypes()

@@ -15,6 +15,7 @@ contains `NovaCore.AspNetCore`).
 | `NovaCore.OpenTelemetry` | Add-on: OpenTelemetry logs, metrics and tracing, OTLP export |
 | `NovaCore.Scalar` | Add-on: Scalar API reference UI (Development) |
 | `NovaCore.Identity.OpenIddict` | Add-on: OpenID Connect provider (ASP.NET Core Identity + OpenIddict) |
+| `NovaCore.MultiTenancy` | Add-on: tenants and memberships; resolves the tenant from the route and the caller's membership |
 | `NovaCore.Templates` | The `dotnet new novacore` template: an API host, a sample module, tests and CI, on these packages |
 
 > **Pre-release (0.x).** The public API is not stable yet. Package names and namespaces are expected to change before

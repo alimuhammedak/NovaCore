@@ -114,6 +114,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.2.1] - 2026-12-24
 
+Not published on its own: its changes shipped in 0.3.0.
+
 ### Changed
 
 - The packages are published to nuget.org, so installing them needs no token. 0.2.0's library packages go there
