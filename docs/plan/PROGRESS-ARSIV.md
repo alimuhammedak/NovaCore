@@ -1589,6 +1589,9 @@ F9.1'in alt adım tablosu arşivde (PROGRESS-ARSIV.md, "### Faz 9 F9.1 tablosu")
 
 ## Kapanmış "Sonraya bırakılanlar" maddeleri
 
+- ~~(Faz 5, code review #4) Şablonun örnek `CompleteTodo`'su okuyup `IsCompleted`'ı kontrol ediyor ve concurrency token olmadan kaydediyor; aynı anda gelen iki tamamlama ikisi de 204 alır (biri 409 almalıydı). Örnek basit tutuldu; token eklemek migration'ı ve örneği büyütür. *Koşul:* örnek modül bir eşzamanlılık kalıbı da öğretecekse (repo'da `Product.Stock` örneği var).~~ → 2026-12-25 gece koşusu, O-10'da yapıldı (`94738f7`).
+- ~~(Faz 6c, F6c.2b, R-111) Ürün araması (`GetProducts`) arama metnini `LIKE` desenine kaçırmadan koyuyor: `%`, `_` ve `[` joker olarak yorumlanıyor (`50%` araması "50" içeren her şeyi buluyor; SQL enjeksiyonu yok, parametreli). *Koşul:* arama metninde bu karakterleri kullanan bir istemci ya da ürün isteği; çözüm `EF.Functions.Like(name, pattern, escapeCharacter)` ile kaçırmak.~~ → 2026-12-25 gece koşusu, O-06'da yapıldı (`84df6bf`).
+- ~~(OpenAPI, `StringValidationSchemaTransformer.cs:30`) `[Required]` ile `[RegularExpression]` birlikteyken boşluk deseni `??=` yüzünden eklenmez; ikisi `allOf` ile birlikte anlatılmalı. *Koşul:* bir request'te `[RegularExpression]` (bugün yok).~~ → 2026-12-25 gece koşusu, O-08'de yapıldı (`c55feb2`).
 - ~~`PasswordResetCodes.IssueAsync` kodun kaydının `IdentityResult`'ını yok sayıyor: kayıt düşerse e-postayla giden kod çalışmaz (güvenli taraf, kullanıcı yeniden ister). *Koşul:* böyle bir şikayet ya da log görülür.~~ → F10.2a'da yapıldı (`dc9241d`, CodeRabbit PR #35 …688).
 - ~~Forwarded headers yok (Faz 0) ve proxy arkasında cookie'lerin `Secure` bayrağı (Faz 3b) → F4c.3.~~ → F4c.3'te yapıldı.
 - ~~Y-31 testinin `IResult` kör noktası (Faz 0, F0.7) → F4c.5.~~ → F4c.5'te yapıldı.

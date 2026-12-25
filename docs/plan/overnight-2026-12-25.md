@@ -29,18 +29,18 @@
 | O-19 | Eşzamanlı üye ekleme | G-21 | ✅ `8252133` |
 | O-08 | OpenAPI şema dönüştürücüleri | G-08 | ✅ `c55feb2` |
 | O-17 | Kalan test boşlukları | G-24 | ✅ `74c6b12` |
-| O-20 | Belge düzeltmeleri, ölü `Logging` bölümü | G-22, G-25 | ⏳ |
+| O-20 | Belge düzeltmeleri, ölü `Logging` bölümü | G-22, G-25 | ✅ `d533658` |
 | O-21 | Haftalık CI koşusu (repo ve şablon) | G-26 | ✅ `499db38` |
-| O-09 | `SECURITY.md` | G-10 | ⏳ |
+| O-09 | `SECURITY.md` | G-10 | ✅ `4875b50` |
 | O-10 | Şablon: Dependabot NuGet, `CompleteTodo` eşzamanlılığı | G-11, G-13 | ✅ `94738f7` |
 | O-11 | Coverage toleransı tamsayıyla | G-12 | ✅ `429dadd` |
-| O-23 | İki tüketicinin de etrafından dolaştığı iki ekleyici parça: `TenantDirectory.MemberAsync` ve public `IdentityRoles` | G-28 | 🔄 |
-| O-25 | Giden HTTP: POST ve PATCH kendiliğinden yeniden denenmez | G-31 | 🔄 |
-| O-27 | E-posta kuyruğu: takılan tek gönderim bütün hesap postasını durdurmaz (sabit zaman aşımı) | G-33 | 🔄 |
-| O-26 | Kimlik: kaybedilen rol ataması tekrarlanır, ilk yönetici tek transaction'da açılır, şifre değişince oturum iptali istek iptaline takılmaz | G-32 | 🔄 |
-| O-24 | Kurum silme: TPC eşlemeli veri sessizce kalmaz, hata verir | G-30 | 🔄 |
-| O-28 | `OTEL_SERVICE_NAME` dikkate alınır | G-34 | 🔄 |
-| O-22 | Kapanış: şablon smoke testi, paket doğrulaması, coverage, branch'in kod incelemesi | hepsi | ⏳ |
+| O-23 | İki tüketicinin de etrafından dolaştığı iki ekleyici parça: `TenantDirectory.MemberAsync` ve public `IdentityRoles` | G-28 | ✅ `259e919` |
+| O-25 | Giden HTTP: POST ve PATCH kendiliğinden yeniden denenmez | G-31 | ✅ `221f690` |
+| O-27 | E-posta kuyruğu: takılan tek gönderim bütün hesap postasını durdurmaz (sabit zaman aşımı) | G-33 | ✅ `621369c` |
+| O-26 | Kimlik: kaybedilen rol ataması tekrarlanır, ilk yönetici tek transaction'da açılır, şifre değişince oturum iptali istek iptaline takılmaz | G-32 | ✅ `cc7e51b` |
+| O-24 | Kurum silme: TPC eşlemeli veri sessizce kalmaz, hata verir | G-30 | ✅ `189ae79` |
+| O-28 | `OTEL_SERVICE_NAME` dikkate alınır | G-34 | ✅ `7ceecbe` |
+| O-22 | Kapanış: şablon smoke testi, paket doğrulaması, coverage, branch'in kod incelemesi | hepsi | 🔄 |
 
 Düşenler: O-02 (kod iptali zaten geçiriyor), O-03 (hata değil), O-07 (O-06 ile birleşti).
 
@@ -77,6 +77,7 @@ Düşenler: O-02 (kod iptali zaten geçiriyor), O-03 (hata değil), O-07 (O-06 i
 - 01:29 O-16, O-17 bitti: her test, koruduğu satır bozulunca kırmızı görüldü; tam test 1017/1017. Testler gerçek bir hata buldu ve kapattı: kurum filtresinin adını kullanan modül filtresi reddedilmek yerine sessizce kayboluyordu.
 - 01:29 İkinci denetim turu başladı (salt okunur, iki ajan): tüketicilerin (CRM-Nominal, MeshClick) etrafından dolaştığı eksikler; ilk turda bakılmayan alanlar. O-08 ve O-10 yazılıyor.
 - 01:56 O-08, O-10 bitti; tam test 1033/1033, şablonun 8 birleşimi derlendi ve testleri geçti, check-openapi yeşil. Makinedeki `~/.dotnet/toolResolverCache/1/dotnet-ef` silinmiş bir klasörü gösteriyor: repoda `dotnet ef` bu yüzden çalışmıyor (dokunulmadı, kullanıcıya).
+- 02:41 O-23…O-28 bitti, üretim diff'i okundu; O-20 ve O-09 yazıldı. Tam test 1062/1062, atlanan yok. Seçimler: PUT ve DELETE yeniden denenmeye devam eder; e-posta sınırı sabit 1 dk; `AdminEmail`'i zaten kullanan hesaba rol verilmez; `Logging:LogLevel` silindi (Serilog seviyeleri kodda sabit). Kalan: hesap ile rol kaydı arasında süreç çökerse hesap rolsüz kalır. GitHub'da private vulnerability reporting kapalı (kullanıcıya).
 
 ## Devam ederken
 
