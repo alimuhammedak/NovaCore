@@ -43,7 +43,7 @@ iskelet üreten **şablon** (`BMD.NovaCore.Templates`). Paketler NovaCore'un sor
 
 ```bash
 # 1) Şablon paketi (nuget.org, token'sız)
-dotnet new install BMD.NovaCore.Templates::0.3.0
+dotnet new install BMD.NovaCore.Templates::0.3.1
 
 # 2) Proje
 dotnet new novacore -n SiparisServisi                    # kimlik sağlayıcı host'un içinde (--auth BuiltIn), SQL Server (--db SqlServer)
@@ -53,8 +53,8 @@ dotnet new novacore -n SiparisServisi --multitenancy     # birçok kuruma satıl
 cd SiparisServisi && dotnet build && dotnet test         # veritabanı sunucusu gerekmez: testler SQLite kullanır
 ```
 
-- 0.2.0 ve öncesinin şablonu yalnız GitHub Packages'tadır ve bir token ister (DECISIONS D-050, D-108); 0.2.1'den
-  itibaren şablon da nuget.org'dadır.
+- nuget.org'daki ilk şablon 0.3.0'dır. 0.2.0 ve öncesinin şablonu yalnız GitHub Packages'tadır ve bir token ister
+  (DECISIONS D-050, D-108); 0.2.1 ayrı yayımlanmadı, değişiklikleri 0.3.0'dadır.
 - **Paket ID'leri `BMD.NovaCore.*`, içlerindeki assembly ve namespace'ler `NovaCore.*`'dır** (`BMD.NovaCore.AspNetCore` →
   `using NovaCore.AspNetCore;`). nuget.org'da başka sahiplerin `NovaCore.*` paketleri var; üretilen `nuget.config`
   her paketi yalnızca nuget.org'dan alır. Sonradan eklenen bir kaynak kendi `packageSourceMapping` kaydını ister.
@@ -80,8 +80,8 @@ cd SiparisServisi && dotnet build && dotnet test         # veritabanı sunucusu 
 | `src/Modules/Todos/<Ad>.Modules.Todos` | Örnek modül: dört slice (oluştur, oku, sayfalı listele, tamamla), izinler, validation, `Result` → ProblemDetails, `todos` şeması, outbox. Veritabanı seçmez. Kendi modülünüzü yanına ekleyin (bkz. [Yeni Modül Ekleme](#yeni-modül-ekleme)), örneği silin |
 | `tests/<Ad>.Api.Tests` | `WebApplicationFactory` + in-memory SQLite + bellek içi OpenID Connect issuer; izinler `CreateClientWithPermissions(...)` ile verilir |
 | `.github/workflows/ci.yml` | Restore (NuGet audit), lisans kapısı, build, test, context başına migration kontrolü, varsayılan dalda migration bundle'ları, açık paket kontrolü. Secret gerekmez: paketler nuget.org'dan gelir. Action'lar commit SHA'sına sabit, job izinleri en az düzeyde |
-| `.github/dependabot.yml` | Action SHA'larını haftalık günceller (7 gün bekleme). NuGet güncellemeleri yapılandırılmamıştır |
-| Kök | `nuget.config`, `Directory.Build.props` (uyarılar hata, analyzer'lar, NuGet audit), `Directory.Packages.props` (merkezi sürümler, `NovaCoreVersion`), `global.json`, `.editorconfig`, `dotnet-tools.json` (dotnet-ef, nuget-license), `eng/check-licenses.sh` (lisans kapısı ve projenin adlı istisnaları) |
+| `.github/dependabot.yml` | NuGet paketlerini ve action SHA'larını haftalık günceller (7 gün bekleme). `BMD.NovaCore.*` tek PR'da birlikte gelir; kalan paketlerin minor ve patch güncellemeleri iki grupta (Microsoft/System ve diğerleri), major'ları tek tek. Token gerekmez |
+| Kök | `nuget.config`, `Directory.Build.props` (uyarılar hata, analyzer'lar, NuGet audit), `Directory.Packages.props` (merkezi sürümler, `NovaCoreVersion`), `global.json`, `.editorconfig`, `.config/dotnet-tools.json` (dotnet-ef, nuget-license), `eng/check-licenses.sh` (lisans kapısı ve projenin adlı istisnaları) |
 
 Log hattı tektir: `AddCoreObservability` log, metrik ve trace'i OpenTelemetry'den geçirir, `OTEL_EXPORTER_OTLP_ENDPOINT`
 varsa OTLP'ye gönderir. Kaynağın `service.version`'ı host'un verdiği assembly'nin sürümüdür (`AddCoreObservability(typeof(Program).Assembly)`);
@@ -251,11 +251,13 @@ platformunkileri (`identity:*`) asla; `identity:` önekli bir izin listelenirse 
 aynı nedenle boştur: platform rolünün izni her kurumda geçerli olurdu. Bir üyelik değişikliği bu sunucuda sonraki istekte
 etkilidir, başka sunucunun belleğinde en geç `Cache:PermissionExpiration` sonra.
 
-**Üye listesi, kişinin kurumları ve kurum adı.** Üçü de yetki denetlemez ve kapsamın kurumuna bakmaz: verilen kurumla ya
+**Üyeler, kişinin kurumları ve kurum adı.** Hiçbiri yetki denetlemez ve kapsamın kurumuna bakmaz: verilen kurumla ya
 da kişiyle çalışır, kimin sorabileceğini çağıran uç denetler.
 
 - `MembersAsync(tenant)`: bir kurumun bütün üyeleri, `sub` ve rolleriyle, kurum hangi durumda olursa olsun. Üyesi olmayan
   kurum boş liste, var olmayan kurum `tenant.not_found` döner. Ad ve e-posta yoktur: eklenti kimlik sağlayıcıyı tanımaz.
+- `MemberAsync(tenant, sub)`: tek bir üye, o kurumdaki rolleriyle; bütün listeyi okumaz. Kişi üye değilse ya da kurum
+  yoksa `null`.
 - `MembershipsOfAsync(sub)`: kişinin bütün üyelikleri, kurumun adı ve durumuyla (`TenantStatus`). "Bu kişi başka kuruma
   bağlı değil" gibi bir güvenlik kuralı bunu sorar: `TenantsOfAsync` yalnız açık kurumları verir, askıdaki ya da kapalı
   bir kurum ise yeniden açılabilir.
@@ -269,9 +271,11 @@ yeni varlıkta boş bırakılır). Başka bir şey gerekmez, `AddModuleDbContext
 - adlı bir sorgu filtresi (`TenantQueryFilter.Name`): sorgu yalnız kapsamın kurumunun satırlarını okur, kurum yoksa
   hiçbirini; `ExecuteUpdate`/`ExecuteDelete` de yalnız onlara ulaşır;
 - yazma koruması: yeni satır kapsamın kurumunu alır; başka kurumun satırını ekleyen, değiştiren ya da silen, bir satırı
-  başka kuruma taşıyan ya da kurumsuz kapsamda kurum satırı yazan kayıt `InvalidOperationException` atar; `TenantId`
+  başka kuruma taşıyan ya da kurumsuz kapsamda kurum satırı yazan kayıt `InvalidOperationException` atar (yalnız
+  satırın sahip olduğu bir owned entity değişse de); `TenantId`
   bir concurrency token'dır, `UPDATE`/`DELETE` satırı kurumuyla birlikte arar: başka kurumun satırını anahtarıyla adlayıp
-  bu kurumu taşıyan kopuk bir kopya hiçbir şeyi değiştirmez, kayıt `DbUpdateConcurrencyException` atar;
+  bu kurumu taşıyan kopuk bir kopya hiçbir şeyi değiştirmez, kayıt `DbUpdateConcurrencyException` atar (o satırın kendi
+  tablosundaki owned entity'leri için de);
 - parametresiz `IgnoreQueryFilters()` kurum varlığı olan context'te hata verir; modülün kendi adlı filtresini kapatmak
   (`IgnoreQueryFilters(["Unarchived"])`) kurum filtresini yerinde bırakır.
 
@@ -313,8 +317,8 @@ handler'ları kurumsuz çalışır (kurum satırları görünmez). Span'ler `Add
 context'indeki satırlarını (`TenantData`: context başına tek transaction, bağımlı önce), outbox mesajlarını, üyeliklerini
 ve kurumun kendisini siler. Kurumu önce tek bir koşullu güncellemeyle `Deleting` yapar, durum geçişleri de koşulludur:
 silmeyle yarışan bir yeniden açılış ya önce gelir (silme reddedilir) ya da reddedilir. Yarıda kalan çağrı kurumu
-`Deleting`'de bırakır, `ClosedBeforeAsync` onu da döndürür; tekrarlanan çağrı bitirir. Sınırlar: TPT ile eşlenmiş kurum varlığı silinemez (toplu
-silme tek tabloya etki eder); kurum varlığı olmayan bir tipin kurum satırına işaret eden satırı, FK'si cascade değilse
+`Deleting`'de bırakır, `ClosedBeforeAsync` onu da döndürür; tekrarlanan çağrı bitirir. Sınırlar: TPT ya da TPC ile eşlenmiş kurum varlığı silinemez,
+çağrı hata verir (toplu silme tek tabloya etki eder); kurum varlığı olmayan bir tipin kurum satırına işaret eden satırı, FK'si cascade değilse
 silmeyi durdurur. Saklama süresini ve zamanlamayı ürün seçer (yasal gereklilik); NovaCore zamanlamaz, ayar eklemez:
 
 ```csharp
@@ -484,7 +488,7 @@ daveti yapanın (ucu çağıran oturum açmış kullanıcı, `ICurrentUser`) id'
 **Davetsiz hesap açma:** `AccountInvitations.CreateAccountAsync(email, displayName, ct)` yalnız hesabı açar: şifresiz, onaysız,
 `User` rolüyle; davet satırı ve e-posta yoktur, daveti ürün hazır olunca `InviteAsync` gönderir. Adresin hesabı varsa onun
 id'sini döner ve adı dahil hiçbir şeyini değiştirmez; eşzamanlı iki çağrı tek hesap açar. Hatalar davetinkiyle aynıdır,
-ayrıca 128 karakteri aşan ad `invitation.invalid_display_name` (400). Açılan hesap `SECURITY account_created` olarak denetim
+ayrıca 128 karakteri aşan ya da NUL karakteri içeren ad `invitation.invalid_display_name` (400). Açılan hesap `SECURITY account_created` olarak denetim
 kaydına girer (hesabın ve açanın id'si). Yetkiyi çağıran uç denetler. Davetten önce hesaba kimse giremez: onay yeniden
 istenemez, şifre yenileme e-postası gitmez. Kayıt açıksa adrese yapılan bir kayıt, davetli hesaptaki gibi posta kutusuna
 şifre kurma bağlantısı yollar; adresin sahibi davetten önce girebilir, bu yüzden id'ye yalnız o kişinin hemen
@@ -574,9 +578,9 @@ Gereksinim: **.NET 10 SDK**, tam olarak `global.json`'daki sürüm (10.0.405; `r
 dotnet build
 dotnet test
 
-# 2) Migration'ları uygula (modül başına ayrı şema: catalog / payments / identity)
+# 2) Migration'ları uygula (context başına ayrı şema: catalog / payments / identity / tenancy)
 dotnet tool restore
-for context in CatalogDbContext PaymentsDbContext IdentityServerDbContext; do
+for context in CatalogDbContext PaymentsDbContext IdentityServerDbContext MultiTenancyDbContext; do
   dotnet ef database update --project src/Api/NovaCore.Api --startup-project src/Api/NovaCore.Api --context "$context"
 done
 
@@ -595,7 +599,7 @@ Açılınca tarayıcı **Scalar API arayüzünü** (`/scalar/v1`) açar. Bağlan
 |---|---|
 | `GET /health` | Readiness: tüm health check'ler, her modülün DB bağlantısı dahil (yalnızca Development) |
 | `GET /alive` | Liveness: yalnızca "live" etiketli (yalnızca Development) |
-| `GET /openapi/v1.json` | OpenAPI 3.1 dokümanı |
+| `GET /openapi/v1.json` | OpenAPI 3.1 dokümanı (yalnızca Development) |
 | `/scalar/v1` | Scalar API arayüzü (yalnızca Development) |
 | `/connect/authorize` · `token` · `revoke` · `endsession` | OpenID Connect sağlayıcı: Authorization Code + PKCE, refresh, client credentials (bkz. [Güvenlik](#güvenlik--yetkilendirme)) |
 | `/account/login` · `forgot-password` | Sağlayıcının giriş sayfası (gerekirse 2FA adımı) ve parola sıfırlama |
@@ -604,7 +608,7 @@ Açılınca tarayıcı **Scalar API arayüzünü** (`/scalar/v1`) açar. Bağlan
 | `/api/v1/auth/2fa/*` | TOTP iki-faktör (setup/enable/disable) |
 | `/api/v1/admin/*` | Kullanıcı/rol/izin yönetimi (permission korumalı) |
 | `/api/v1/products` | Catalog modülü (CRUD, permission korumalı) |
-| `/api/v1/payments` | Payments modülü (Catalog'a contract ve event'lerle bağlı). Ödeme oluşturanındır (`OwnerId` = token'ın `sub`'ı); `GET` çağıranın kendi ödemelerini, `payments:read-all` ile hepsini listeler |
+| `/api/v1/payments` | Payments modülü (Catalog'a contract ve event'lerle bağlı). Ödeme oluşturanındır (`OwnerId` = token'ın `sub`'ı); `GET` çağıranın kendi ödemelerini, `payments:read-all` ile hepsini listeler; `/{id}` tek ödemeyi verir (başkasınınki 404) |
 
 > SQL Server olmadan da uygulama açılır ve `/openapi`, validation/401 kapıları çalışır. `/health` bu durumda
 > `Unhealthy` (503) döner, çünkü modül veritabanlarına ulaşamaz. DB'ye dokunan endpoint'ler düzgün bir
@@ -622,6 +626,9 @@ kiracılılık seçeneklerinin sekiz bileşimiyle proje üretip derler ve test e
 ### CI, tedarik zinciri ve güvenlik taramaları
 
 Repo public'tir (DECISIONS D-042). Kararlar D-048, D-051 ve D-052'de; kaynaklar `docs/plan/RESEARCH.md` R-094…R-098'de.
+`ci.yml` push ve pull request dışında her pazartesi 04:23 UTC'de de koşar (üretilen projeninki de): iki push arasında
+yayımlanan bir güvenlik uyarısı böylece fark edilir. Haftalık koşuda `api-contract`, `package-validation`, `secret-scan`
+ve `sonar` atlanır.
 
 | Ne | Nerede | Not |
 |---|---|---|
@@ -739,7 +746,7 @@ NovaCore.AspNetCore        NovaCore.EntityFrameworkCore     (çekirdek: yalnızc
 | Global exception handling + ProblemDetails | İş modülleri ve endpoint'leri |
 | `IModule` + açık kayıt (`AddModule<TModule>()`) | DbContext'ler; veritabanı seçimi ve migration'lar (host'ta) |
 | HybridCache kaydı ve varsayılan süre (`AddCoreCaching`) | İş kuralları, request validation kuralları |
-| Health + resilient HttpClient (`AddCoreDefaults`); Serilog ve OpenTelemetry eklentileri | Modüle özel konfigürasyon |
+| Health + resilient HttpClient (`AddCoreDefaults`; POST ve PATCH tekrar denenmez); Serilog ve OpenTelemetry eklentileri | Modüle özel konfigürasyon |
 | OpenAPI (+ Scalar eklentisi), rate limiting, CORS | |
 | JWT bearer auth (`Jwt:Authority`) + permission-based authz altyapısı | Kimlik sağlayıcının store'u ve migration'ları (host'ta) |
 | Kimlik sağlayıcı eklentisi (`NovaCore.Identity.OpenIddict`) | Client'lar, seed yöneticisi, üretim sertifikaları |
@@ -768,7 +775,8 @@ NovaCore.slnx
 │   │   ├── NovaCore.Serilog/             # eklenti: AddCoreLogging (Console + opsiyonel Seq)
 │   │   ├── NovaCore.OpenTelemetry/       # eklenti: AddCoreObservability (logs + metrics + tracing, OTLP)
 │   │   ├── NovaCore.Scalar/              # eklenti: MapCoreScalar (Scalar UI, yalnızca Development)
-│   │   └── NovaCore.Identity.OpenIddict/ # eklenti: AddCoreIdentityServer/MapCoreIdentityServer (OIDC sağlayıcı: Identity + OpenIddict)
+│   │   ├── NovaCore.Identity.OpenIddict/ # eklenti: AddCoreIdentityServer/MapCoreIdentityServer (OIDC sağlayıcı: Identity + OpenIddict)
+│   │   └── NovaCore.MultiTenancy/        # eklenti: kurumlar ve üyelikler, kurumu route'tan ve üyelikten çözme
 │   │
 │   ├── Modules/
 │   │   ├── Catalog/
@@ -781,12 +789,14 @@ NovaCore.slnx
 │   ├── Api/
 │   │   └── NovaCore.Api/           # Program.cs: composition root, her şeyi açıkça ekler; veritabanını seçer (SQL Server)
 │   │       ├── Catalog/ Payments/  # modüllerin SQL Server migration'ları + design-time factory'leri
-│   │       └── Identity/           # kimlik sağlayıcının migration'ları + design-time factory (schema: identity)
+│   │       ├── Identity/           # kimlik sağlayıcının migration'ları + design-time factory (schema: identity)
+│   │       └── MultiTenancy/       # kurumların ve üyeliklerin migration'ları + design-time factory (schema: tenancy)
 │   │
 │   └── Templates/
 │       └── NovaCore.Templates/     # `dotnet new novacore` şablon paketi (BMD.NovaCore.Templates); şablon content/novacore'da
 │
 └── tests/
+    ├── NovaCore.Domain.Tests/      # domain ve NovaCore.Abstractions unit testleri; mutation testi bunlara karşı koşar
     └── NovaCore.Api.Tests/         # unit + integration (WebApplicationFactory) + architecture testleri;
                                     # SqlServer/ ve PostgreSql/: gerçek veritabanı katmanları (PostgreSQL migration'ları dahil)
 ```
@@ -810,6 +820,10 @@ builder.Services.AddModuleDatabase((services, db) => db.UseSqlServer(/* bağlant
 // Kimlik sağlayıcı (eklenti): Jwt:Authority'nin gösterdiği token'ları üretir; store'u host'un veritabanında
 builder.AddCoreIdentityServer();
 builder.Services.AddModuleDbContext<IdentityServerDbContext>(IdentityServerDbContext.Schema, /* interceptor'lar */);
+
+// Çok kiracılılık (eklenti): kurumlar ve üyelikler; store'u host'un veritabanında
+builder.AddCoreMultiTenancy();
+builder.Services.AddModuleDbContext<MultiTenancyDbContext>(MultiTenancyDbContext.Schema, (_, _) => { });
 
 // Modüller: açık kayıt; endpoint'ler bu sırayla bağlanır
 builder.AddModule<CatalogModule>();
@@ -846,7 +860,7 @@ public sealed class OrdersModule : IModule
 {
     public string Name => "Orders";
 
-    public IServiceCollection AddModule(IServiceCollection services, IConfiguration config)
+    public IServiceCollection AddModule(IServiceCollection services, IConfiguration configuration)
     {
         // Veritabanını host seçer (AddModuleDatabase); modül şemasını ve interceptor'larını verir.
         services.AddModuleDbContext<OrdersDbContext>(OrdersDbContext.Schema,
@@ -882,7 +896,9 @@ handler'ın düz `IResult` dönmediğini doğrular.
 
 Validation, .NET 10'un yerleşik Minimal API validation'ıdır. Kurallar request record'unun özelliklerindeki
 DataAnnotations'tır (`[property: Required, MaxLength(200)] string Name`). `property:` hedefi şart: OpenAPI belgesi
-attribute'u yalnız özellikte okur (`maxLength`, `minLength`, `minimum`), parametredeki attribute şemaya girmez (S-16). Hazır bir attribute'un ifade edemediği kural, tek bir
+attribute'u yalnız özellikte okur (`maxLength`, `minLength`, `minimum`), parametredeki attribute şemaya girmez (S-16).
+PostgreSQL metinde NUL (U+0000) saklayamaz ve 500'e yol açar; veritabanına giden metin alanı onu `[RegularExpression]` ile
+reddeder (`ProductConfiguration.TextPattern`). Hazır bir attribute'un ifade edemediği kural, tek bir
 değer için özel bir `ValidationAttribute`'tur (ör. `CreatePayment`'taki `NotEmpty`), birden çok özellik için
 `IValidatableObject`'tir. Geçersiz istek handler'a ulaşmadan 400 validation ProblemDetails alır (`errors` alan adına
 göre). Modül `services.AddValidation()` çağırmazsa hiçbir şey doğrulanmaz ve bir hata da oluşmaz. Bu yüzden
@@ -900,9 +916,9 @@ Catalog modülünün kendisine değil. `CreatePayment`, ürünü `IProductCatalo
 
 ```csharp
 var product = await catalog.GetProductAsync(request.ProductId, ct);  // in-process, DB sınırını aşmadan
-if (product is null)             return Error.NotFound(...);
-if (!product.IsActive)           return Error.Validation(...);
-if (product.Stock < request.Qty) return Error.Conflict(...);
+if (product is null)                  return Result.Failure<Response>(Error.NotFound(...));
+if (!product.IsActive)                return Result.Failure<Response>(Error.Validation(...));
+if (product.Stock < request.Quantity) return Result.Failure<Response>(Error.Conflict(...));
 ```
 
 Bu, ileride bir modülü mikroservise ayırmayı ucuz tutar: contract aynı kalır, çağrı in-process'ten
@@ -923,7 +939,8 @@ context'ler ortak bir transaction paylaşmaz. Bu yüzden ödeme ile stok, outbox
 
 Stoğu kesinleştiren kontrol rezervasyondur; `CreatePayment`'taki kontrol yalnızca yaygın durumlara hızlı cevap verir.
 Son birim için gelen iki istek ikisi de 201 alabilir, ama biri sonra Failed olur. Teslimler başarılıysa sonuç iki
-dispatcher turu içinde (yaklaşık 10 sn) `GET /api/v1/payments`'ta görünür; başarısız her teslim bir tur daha ekler.
+dispatcher turu içinde (yaklaşık 10 sn) 201'in `Location`'ında (`GET /api/v1/payments/{id}`) görünür; başarısız her
+teslim bir tur daha ekler.
 
 **Idempotency yok:** `POST /api/v1/payments` bir idempotency anahtarı (`Idempotency-Key`) taşımaz; aynı isteği yeniden
 gönderen istemci ikinci bir ödeme açar. Payments bir referans modüldür, modüller arası akışı gösterir; gerçek bir
@@ -948,6 +965,8 @@ yazar, entity'yi yeni bir context'e eklemek de event'leriyle birlikte götürür
 `IDomainEventHandler<T>`'lere dağıtır:
 - açılışta bir tur çalışır, sonra 5 saniyede bir. Önce en eski mesaj alınır, ama hata alan bir mesaj sonraki turda
   daha yenilerinden sonra denenir: sıra garantisi yoktur;
+- turu hata veren (veritabanına ulaşılamayan, tablosu eksik) context'i giderek seyrek dener: 10, 20, 40, sonra 60
+  saniyede bir. İlk başarılı turda 5 saniyeye döner; diğer context'ler bundan etkilenmez;
 - her mesaj için bir DI scope açar; o mesajın handler'ları bu scope'u paylaşır;
 - işini bitiren handler'ı `outbox_consumers`'a (processed tablosu, anahtarı mesaj satırının `Id`'si + handler) yazar.
   Hata olursa mesaj sonraki turda yeniden denenir, ama başarılı handler'lar tekrar çalışmaz;
@@ -981,7 +1000,7 @@ handler, tekrar teslime karşı iş anahtarıyla bir kayıt tutar ve onu değiş
 | **Validation** | .NET 10 yerleşik validation (`AddValidation`, DataAnnotations) | Her modül `AddModule`'de `services.AddValidation()` çağırır; kurallar request record'unda |
 | **Mapping** | Mapperly (source-gen) | `[Mapper]` statik partial sınıflar, EF-translatable `ProjectToDto` |
 | **Auth** | JWT doğrulama (`Jwt:Authority`) + OpenIddict/Identity sağlayıcı eklentisi + permission-based | bkz. [Güvenlik & Yetkilendirme](#güvenlik--yetkilendirme) |
-| **Auditing** | EF Core `SaveChangesInterceptor` | `AuditableEntityInterceptor` — CreatedBy/ModifiedAt merkezî |
+| **Auditing** | EF Core `SaveChangesInterceptor` | `AuditableEntityInterceptor` — CreatedBy/ModifiedAt merkezî; yalnız bir owned entity değişse de sahibi damgalanır |
 | **Domain event'ler** | Transactional outbox + `BackgroundService` | `OutboxInterceptor` aynı transaction'da yazar, `OutboxDispatcher` en az bir kez dağıtır (bkz. [Modüller Arası İletişim](#modüller-arası-iletişim)) |
 | **Rate limiting** | Yerleşik `AddRateLimiter` | İstemci (IPv4 adresi ya da IPv6 /64) bazlı fixed-window + `"strict"` adlı policy; e-posta gönderen anonim uçlarda alıcı adresi başına ayrıca bir sınır (`Identity:EmailLimit`); ikisinin 429'u da `Retry-After` taşır |
 | **Health** | Yerleşik Health Checks + `AddDbContextCheck` | `/health` (her modül DB'si, "ready" etiketi) + `/alive`, yalnızca Development |
@@ -1056,7 +1075,8 @@ Keycloak kullanıcıları için bir `IPermissionResolver` kaydeder.
   sayılır, böylece sınırı aşan her adres hesabı olsun olmasın aynı 429'u alır (`Retry-After` da yalnız o adresin kendi
   istek penceresinden hesaplanır); IP değiştiren biri bir posta kutusunu dolduramaz, sahibinin sıfırlama kodunu tekrar tekrar değiştiremez.
   Kuyruk bellek içindedir: süreç dururken kuyrukta kalan e-posta kaybolur, kullanıcı linki yeniden ister; gönderim
-  hatası loglanır, istek etkilenmez. Kuyruk doluysa (1000, posta sunucusu takıldığında) istek beklemez: e-posta düşer
+  hatası loglanır, istek etkilenmez. Bir gönderim bir dakikayı aşarsa iptal edilir, loglanır ve sıradaki e-posta gider;
+  gönderici aldığı `CancellationToken`'ı posta istemcisine geçirmelidir. Kuyruk doluysa (1000, posta sunucusu takıldığında) istek beklemez: e-posta düşer
   ve loglanır. `change-password`'da yanlış mevcut parola da lockout sayacını artırır; kilitli
   hesapta parola değişmez.
 - **Kendi metninle e-posta:** `IEmailSender`'ın `SendAsync(AccountEmail, CancellationToken)` üyesini uygula. `AccountEmail`
@@ -1088,7 +1108,8 @@ Keycloak kullanıcıları için bir `IPermissionResolver` kaydeder.
 - **Açık kayıt kapatılabilir:** `Identity:SignIn:AllowRegistration = false` kayıt ucunu eşlemez; hesaplar yalnız
   davetle ya da admin API'siyle açılır (kayıt olan her hesap `Identity:Seed:UserPermissions`'ı alır, kayıt açıkken
   bu izinler herkese açıktır). Varsayılan `true`.
-- **Seed'siz kayıt:** `User` rolü yoksa (seed kapalı) hesap rolsüz oluşur; admin API'si rolü sonradan atar.
+- **Seed'siz kayıt:** `User` rolü yoksa (seed kapalı) hesap rolsüz oluşur; admin API'si rolü sonradan atar. Rol varken
+  atama hesabın eşzamanlı bir yazımına yenilirse tekrarlanır.
 - **Refresh ömrü mutlaktır:** refresh token girişten 7 gün sonra biter; her yenileme yeni 7 gün başlatmaz
   (`DisableSlidingRefreshTokenExpiration`).
 - **Oturumlar:** parola değişikliği ve "her yerden çıkış" bütün refresh token'ları ve authorization'ları iptal eder ve
@@ -1099,9 +1120,11 @@ Keycloak kullanıcıları için bir `IPermissionResolver` kaydeder.
 - **Varsayılan kapalı:** yetki meta verisi olmayan bir uç ve hiçbir uca eşleşmeyen istek kimlik doğrulama ister
   (`FallbackPolicy = RequireAuthenticatedUser`, MS'in "tercih edilen yol" dediği yöntem). `RequirePermission`'ı unutulan
   bir uç böylece herkese açılmaz (OWASP API5). Anonim olması gereken uç bunu `AllowAnonymous()` ile söyler: kimlik
-  sağlayıcının `/connect/*` uçları, giriş ve parola sıfırlama sayfaları, kayıt ve e-posta onayı, health uçları,
-  OpenAPI belgesi ve Scalar.
-  Bir sonucu: tanımsız bir yola anonim istek 404 yerine 401 alır.
+  sağlayıcının `/connect/*` uçları, giriş ve parola sıfırlama sayfaları (`/account/*`), kayıt ve e-posta onayı,
+  `/api/v1/auth/session/*`, `/api/v1/auth/password/*` ve `/api/v1/auth/invitations/*`, health uçları, OpenAPI belgesi
+  ve Scalar.
+  Bir sonucu: anonim istek tanımsız bir yolda 404, anonim bir uçta bile yanlış metotta 405 ve yanlış içerik türünde 415
+  yerine 401 alır (framework bu cevapları yetki meta verisi olmayan kendi ucuyla verir).
 - `RequirePermissionAttribute` (`AuthorizeAttribute` + `IAuthorizationRequirementData`) kendi `PermissionRequirement`'ını
   taşır, `PermissionAuthorizationHandler` onu denetler. Özel policy provider ya da izin başına bir named policy yok.
   Kullanım: `endpoint.RequirePermission("catalog:products:create")` veya handler'da `[RequirePermission(...)]`.
@@ -1122,7 +1145,8 @@ ister (yalnızca admin'de var): yoksa `identity:roles:manage` içeren bir rolü 
 geçerdi. 2FA'sı açık son admin rolünü kaybedemez (409).
 - **Her modül kendi izinlerini** `IPermissionDefinitionProvider` ile tanımlar; seeder `Administrator` rolüne hepsini,
   `User` rolüne `Identity:Seed:UserPermissions` listesindekileri bağlar (least privilege: isimlendirme kuralı değil,
-  host'un seçtiği liste). Listede tanımsız ya da `identity:*` bir izin varsa uygulama açılmaz.
+  host'un seçtiği liste). Listede tanımsız ya da `identity:*` bir izin varsa uygulama açılmaz. İki rolün adı kodda
+  `IdentityRoles.Administrator` ve `IdentityRoles.User` sabitleridir.
 
 ### Endpoint'ler
 | Endpoint | Açıklama |
@@ -1135,12 +1159,12 @@ geçerdi. 2FA'sı açık son admin rolünü kaybedemez (409).
 | `POST /api/v1/auth/resend-confirmation-email` | Onay linkini yeniden gönder (yalnızca onaysız hesaba, generic yanıt) |
 | `GET·POST /account/forgot-password` · `reset-password` | Parola sıfırlama sayfaları (generic yanıt, link e-postayla) |
 | `POST /api/v1/auth/session/logout` | Bu tarayıcının sağlayıcı oturumunu kapat (antiforgery başlığı ister, `204`; token iptal etmez) |
-| `POST /api/v1/auth/logout-all` | Tüm oturumları kapat |
+| `POST /api/v1/auth/logout-all` | Tüm oturumları kapat (yeni güvenlik damgası kaydedilemezse `409`: yenileme token'ları iptal edildi ama tarayıcı oturumu açık kalabilir, yeniden dene) |
 | `GET /api/v1/auth/me` | Mevcut principal (id, email, roller, izinler) |
 | `POST /api/v1/auth/change-password` | Parola değiştir (tüm oturumları iptal eder) |
-| `POST /api/v1/auth/2fa/setup` · `enable` · `disable` | TOTP iki-faktör; üçü de mevcut parolayı ister (`enable`/`disable` ayrıca kodu). 2FA açıkken `setup` 409 döner (anahtar gizli kalır), `enable` yeni kurtarma kodları verir. Açma ve kapama bütün oturumları bitirir |
+| `POST /api/v1/auth/2fa/setup` · `enable` · `disable` | TOTP iki-faktör; üçü de mevcut parolayı ister (`enable`/`disable` ayrıca kodu). 2FA açıkken `setup` 409 döner (anahtar gizli kalır), `enable` yeni kurtarma kodları verir. Açma ve kapama bütün oturumları bitirir. Hesabı aynı anda başka bir istek yazdıysa üçü de `409` döner, hiçbir şey değişmez |
 | `GET /api/v1/admin/users` · `roles` · `permissions` | Listeleme (permission korumalı) |
-| `POST·DELETE /api/v1/admin/users/{id}/roles` | Rol ata/kaldır (`identity:users:manage`; `Administrator` ve `identity:*` izni taşıyan roller için ayrıca `identity:roles:manage`, son admin korunur). İzinler hemen yeniden çözülür, kullanıcının oturumları biter |
+| `POST /api/v1/admin/users/{id}/roles` · `DELETE /api/v1/admin/users/{id}/roles/{role}` | Rol ata/kaldır (`identity:users:manage`; `Administrator` ve `identity:*` izni taşıyan roller için ayrıca `identity:roles:manage`, son admin korunur). İzinler hemen yeniden çözülür, kullanıcının oturumları biter; kaldırma başka bir yazmayla çakışırsa `409`, rol kalır |
 
 ### Ek sertleştirme
 - **Reverse proxy arkasında:** `UseCoreWeb` pipeline'ın başında `UseForwardedHeaders`'ı çalıştırır. Yalnızca
@@ -1157,7 +1181,8 @@ geçerdi. 2FA'sı açık son admin rolünü kaybedemez (409).
   kendisi loglar.
 - **Seed** (`Identity:Seed:SeedOnStartup`): `Administrator` rolü tüm beyan edilmiş izinleri, `User` rolü
   `Identity:Seed:UserPermissions` listesini alır (Api: `catalog:products:read`, `payments:read`, `payments:create`);
-  opsiyonel admin (parola user-secrets ile) ve `Identity:Clients`'taki client'lar. Değişmemiş bir client yeniden
+  opsiyonel admin (parola user-secrets ile; hesap ve rolü tek transaction'da, `AdminEmail`'i zaten kullanan bir hesap
+  rolü almaz) ve `Identity:Clients`'taki client'lar. Değişmemiş bir client yeniden
   yazılmaz, secret'ı hâlâ saklı hash'e uyan client hash'ini korur; birlikte açılan örnekler aynı satırda yarışmaz.
 - **Admin için 2FA zorunlu:** `Administrator` rolü yalnızca 2FA'sı açık hesapta sayılır (çözümleyicide; rolün kendi
   izinleri dahil). Seed admin parolayla girer, 2FA'yı API'den açar; açma ve kapama izin önbelleğini hemen düşürür.
@@ -1201,6 +1226,9 @@ geçerdi. 2FA'sı açık son admin rolünü kaybedemez (409).
 }
 ```
 Çevre değişkeni `OTEL_EXPORTER_OTLP_ENDPOINT` doluysa log, trace ve metrikler OTLP ile dışa aktarılır (ör. Aspire Dashboard, bir OTel collector).
+Bu host'ta log'lar OTLP'ye değil Serilog'dan gider (`AddCoreLogging`); seviyeleri kodda sabittir (Information; ASP.NET Core
+ve EF Core için Warning), `Logging:LogLevel` onları değiştirmez.
+Servisin adı ve sürümü koddan gelir; `OTEL_SERVICE_NAME` ve `OTEL_RESOURCE_ATTRIBUTES` (ör. `service.version=...`) verilirse onlar geçerlidir.
 
 > `Jwt:Authority` her ortamda zorunludur; Development dışında mutlak bir `https` URI olmalıdır.
 > Gizli değerler (admin parolası, client secret'ları) için `dotnet user-secrets` ya da ortam değişkenleri kullanın.
@@ -1236,7 +1264,7 @@ sağlayıcının `IdentityServerDbContext`'i (`identity` şeması) eklenti paket
 uygulanır. Her modül şemasında outbox tabloları da vardır: `outbox_messages` ve `outbox_consumers`.
 
 **Migration'lar host'ta:** migration'lar sağlayıcıya özgüdür (EF Core her sağlayıcı için ayrı bir set ister), bu yüzden
-seçilen sağlayıcının setini host tutar: `src/Api/NovaCore.Api/{Catalog,Payments,Identity}/Migrations`, her biri için de
+seçilen sağlayıcının setini host tutar: `src/Api/NovaCore.Api/{Catalog,Payments,Identity,MultiTenancy}/Migrations`, her biri için de
 bir design-time factory (ortak `DesignTimeDatabase`). Design-time ile çalışma zamanının aynı sağlayıcıyı, migration'ları
 ve geçmiş tablosunu kullandığını SQL Server katmanındaki bir test doğrular.
 
@@ -1275,7 +1303,7 @@ Alternatif: `Database:ApplyMigrations=true` ile uygulama açılışta tüm modü
 
 ```bash
 dotnet test
-dotnet test -- --filter-class "*.CatalogEndpointsTests"    # tek sınıf (--filter-method: tek test)
+dotnet test --project tests/NovaCore.Api.Tests -- --filter-class "*.CatalogEndpointsTests"    # tek sınıf (--filter-method: tek test)
 ```
 Testler xUnit v3 (4.x) ile **Microsoft.Testing.Platform** üzerinde koşar: `global.json`'daki `test.runner`, `dotnet test`'i
 MTP moduna alır. Çözüm `--solution` ile verilir, xUnit'in kendi seçenekleri `--`'dan sonra gelir.
@@ -1324,14 +1352,14 @@ MTP moduna alır. Çözüm `--solution` ile verilir, xUnit'in kendi seçenekleri
    (BuildingBlocks kaynağı, plan belgeleri, `.claude/`, `release.yml`, PublicAPI dosyaları) şablona girmez. Kurulum ve
    kullanım: [Yeni Proje (Tüketici Rehberi)](#yeni-proje-tüketici-rehberi).
    ```bash
-   dotnet new install BMD.NovaCore.Templates::0.3.0
+   dotnet new install BMD.NovaCore.Templates::0.3.1
    dotnet new novacore -n YeniProje --auth BuiltIn   # ya da External: yalnızca Jwt:Authority, kimlik sağlayıcı yok
    ```
 2. **Lokal/özel NuGet paketi (BuildingBlocks için):** yalnızca stabil çekirdeği versiyonlu paketleyip
    bir bug fix'i tüm projelere yayın.
    ```bash
-   dotnet pack NovaCore.slnx -c Release -o ./artifacts                               # 0.3.0
-   dotnet pack NovaCore.slnx -c Release -o ./artifacts --version-suffix preview.1    # 0.3.0-preview.1
+   dotnet pack NovaCore.slnx -c Release -o ./artifacts                               # 0.3.1
+   dotnet pack NovaCore.slnx -c Release -o ./artifacts --version-suffix preview.1    # 0.3.1-preview.1
    # artifacts/ klasörünü lokal feed olarak ekleyin, sonra: dotnet add package BMD.NovaCore.AspNetCore (ve ihtiyaca göre diğerleri)
    ```
    - Sekiz kütüphane paketi ve şablon paketi üretilir: çekirdek `BMD.NovaCore.Abstractions`, `BMD.NovaCore.AspNetCore`,
@@ -1341,7 +1369,7 @@ MTP moduna alır. Çözüm `--solution` ile verilir, xUnit'in kendi seçenekleri
    - **Paket ID'leri `BMD.` önekini taşır, içlerindeki assembly ve namespace'ler `NovaCore.*`'dır** (`BMD.NovaCore.AspNetCore`
      → `using NovaCore.AspNetCore;`). nuget.org'da başka sahiplerin `NovaCore.*` paketleri var (`NovaCore.AspNetCore`,
      `NovaCore.Templates` dahil); paket ID'si her yerde benzersiz olmalı (DECISIONS D-041). Üretilen projenin
-     `nuget.config`'i `BMD.NovaCore.*`'ı yalnızca GitHub feed'ine eşler (package source mapping).
+     `nuget.config`'i her paketi yalnızca nuget.org'dan alır (package source mapping).
    - Sürüm `Directory.Build.props`'taki `VersionPrefix`'ten gelir. API kararlı olana kadar 0.x kalır.
    - Her paket XML dokümanını, `src/PACKAGE.md`'den gelen README'yi, MIT lisans ifadesini ve repo linkini taşır. Yanında bir `.snupkg` sembol paketi üretilir.
    - Public API `PublicAPI.*.txt` dosyalarında izlenir. İzlenmeyen bir değişiklik build'i kırar. Her sürüm
@@ -1352,7 +1380,7 @@ MTP moduna alır. Çözüm `--solution` ile verilir, xUnit'in kendi seçenekleri
      yayından sonra ikisi birlikte yayımlanan sürüme yükseltilir.** `Directory.Build.props`'a yazılmaz: baseline her
      restore'da `PackageDownload` olur ve pack etmeyen her restore da önceki sürümün paketlerini indirirdi (RESEARCH
      R-162). Baseline paketleri nuget.org'dan iner; yerelde baseline'la pack de token istemez.
-   - Yayın `.github/workflows/release.yml` ile yapılır. `VersionPrefix` ile eşleşen bir `v*` tag'i (ör. `v0.3.0`; önizleme için `v0.3.0-preview.1`) nuget.org'a push eder (DECISIONS D-108).
+   - Yayın `.github/workflows/release.yml` ile yapılır. `VersionPrefix` ile eşleşen bir `v*` tag'i (ör. `v0.3.1`; önizleme için `v0.3.1-preview.1`) nuget.org'a push eder (DECISIONS D-108).
      `build` job'u yalnızca okuma izniyle derler, test eder, pack eder ve kütüphane başına bir CycloneDX SBOM'u üretir.
      `publish` job'u `release` environment'ında sahibinin onayını bekler; paketlerin build provenance'ını imzalar
      (`actions/attest`) ve `.snupkg`'leriyle push eder (DECISIONS D-051 (6)). nuget.org anahtarı saklanmaz: Trusted

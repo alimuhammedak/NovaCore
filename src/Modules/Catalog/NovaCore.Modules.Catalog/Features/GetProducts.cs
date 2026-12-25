@@ -19,6 +19,8 @@ namespace NovaCore.Modules.Catalog.Features;
 /// </summary>
 public static class GetProducts
 {
+    private const string LikeEscape = @"\";
+
     public static void Map(IEndpointRouteBuilder group) =>
         group.MapGet("/", Handle)
             .WithName("GetProducts")
@@ -36,16 +38,21 @@ public static class GetProducts
     {
         var pagination = new PaginationRequest(page ?? 1, pageSize ?? PaginationRequest.DefaultPageSize);
 
+        // No name holds a NUL (the requests refuse one), and PostgreSQL refuses it in a parameter too.
+        if (search?.Contains('\0', StringComparison.Ordinal) == true)
+            return TypedResults.Ok(new PagedList<ProductDto>([], pagination.Page, pagination.PageSize, totalCount: 0));
+
         var query = dbContext.Products.AsNoTracking();
         if (!includeInactive || !currentUser.HasPermission(CatalogPermissions.ProductsUpdate))
             query = query.Where(p => p.IsActive);
         if (!string.IsNullOrWhiteSpace(search))
-            query = query.Where(p => EF.Functions.Like(p.Name, $"%{search}%"));
+            query = query.Where(p => EF.Functions.Like(p.Name, ContainsPattern(search), LikeEscape));
 
         var totalCount = await query.LongCountAsync(cancellationToken);
 
         var items = await query
             .OrderBy(p => p.Name)
+            .ThenBy(p => p.Id)
             .Skip(pagination.Skip)
             .Take(pagination.PageSize)
             .ProjectToDto()
@@ -53,4 +60,12 @@ public static class GetProducts
 
         return TypedResults.Ok(new PagedList<ProductDto>(items, pagination.Page, pagination.PageSize, totalCount));
     }
+
+    // The text is what the name contains, so a wildcard in it stands for itself: % and _ everywhere, [ on SQL Server. The
+    // escape character comes first, or it would escape the ones added after it.
+    private static string ContainsPattern(string text) =>
+        $"%{text.Replace(LikeEscape, @"\\", StringComparison.Ordinal)
+            .Replace("%", @"\%", StringComparison.Ordinal)
+            .Replace("_", @"\_", StringComparison.Ordinal)
+            .Replace("[", @"\[", StringComparison.Ordinal)}%";
 }

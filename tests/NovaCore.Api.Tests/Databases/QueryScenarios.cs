@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using NovaCore.AspNetCore.Identity;
 using NovaCore.Modules.Catalog.Authorization;
@@ -49,6 +50,53 @@ public abstract class QueryScenarios<TFactory>(TFactory factory) : IClassFixture
         Assert.Equal([third, second], firstPage!.Items.Select(payment => payment.Id));
         Assert.Equal([first], secondPage!.Items.Select(payment => payment.Id));
         Assert.Equal(3, firstPage.TotalCount);
+    }
+
+    [Fact]
+    public async Task Payments_made_at_the_same_moment_are_each_listed_once_across_pages()
+    {
+        var owner = Guid.NewGuid().ToString();
+        var payments = new List<Guid>();
+        for (var number = 0; number < 5; number++)
+            payments.Add(await AddPaymentAsync(owner));
+        await using (var scope = Factory.Services.CreateAsyncScope())
+        {
+            var moment = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+            await scope.ServiceProvider.GetRequiredService<PaymentsDbContext>().Payments
+                .ExecuteUpdateAsync(set => set.SetProperty(payment => payment.CreatedAtUtc, moment));
+        }
+
+        using var client = ClientFor(owner, PaymentsPermissions.Read);
+        var listed = new List<Guid>();
+        for (var number = 1; number <= payments.Count; number++)
+            listed.AddRange((await client.GetFromJsonAsync<Page>($"/api/v1/payments?page={number}&pageSize=1"))!.Items.Select(payment => payment.Id));
+
+        Assert.Equal(payments.Order(), listed.Order());
+    }
+
+    // [ is a wildcard on SQL Server only, and each provider reads the escape its own way.
+    [Theory]
+    [InlineData("50%", "500")]
+    [InlineData("a_b", "axb")]
+    [InlineData("[ab]", "a")]
+    [InlineData(@"a\b", "ab")]
+    public async Task A_product_search_takes_its_text_literally(string text, string lookalike)
+    {
+        await AddProductsAsync(text, lookalike);
+        using var client = Factory.CreateClientWithPermissions(CatalogPermissions.ProductsRead);
+
+        Assert.Equal([text], await SearchAsync(client, text), StringComparer.Ordinal);
+    }
+
+    // PostgreSQL refuses a NUL in a parameter; no name holds one.
+    [Fact]
+    public async Task A_product_search_for_a_NUL_finds_nothing()
+    {
+        await AddProductsAsync("Widget");
+        using var client = Factory.CreateClientWithPermissions(CatalogPermissions.ProductsRead);
+
+        Assert.Empty(await SearchAsync(client, "\0"));
+        Assert.Empty(await SearchAsync(client, "Wid\0get"));
     }
 
     [Fact]

@@ -4,11 +4,16 @@ namespace NovaCore.Abstractions.Pagination;
 
 /// <summary>
 /// A normalized paging request. Clamps page/size into sane bounds so a hostile or careless
-/// caller cannot ask for page 0 or 100 000 rows.
+/// caller cannot ask for page 0 or 100 000 rows. <c>new PaginationRequest()</c> and <c>default</c> are the first page of
+/// <see cref="DefaultPageSize"/> rows.
 /// </summary>
 [StructLayout(LayoutKind.Auto)]
 public readonly record struct PaginationRequest
 {
+    // Kept as distances from the defaults: new() and default skip the constructor and leave every field zero.
+    private readonly int _pagesPastFirst;
+    private readonly int _sizePastDefault;
+
     /// <summary>The page size used when none (or a value below 1) is requested.</summary>
     public const int DefaultPageSize = 20;
 
@@ -21,20 +26,20 @@ public readonly record struct PaginationRequest
     /// <see cref="MaxPageSize"/> become <see cref="MaxPageSize"/>.</param>
     public PaginationRequest(int page = 1, int pageSize = DefaultPageSize)
     {
-        Page = page < 1 ? 1 : page;
-        PageSize = pageSize switch
+        _pagesPastFirst = page < 1 ? 0 : page - 1;
+        _sizePastDefault = pageSize switch
         {
-            < 1 => DefaultPageSize,
-            > MaxPageSize => MaxPageSize,
-            _ => pageSize
+            < 1 => 0,
+            > MaxPageSize => MaxPageSize - DefaultPageSize,
+            _ => pageSize - DefaultPageSize
         };
     }
 
     /// <summary>The 1-based page number, as clamped by the constructor.</summary>
-    public int Page { get; }
+    public int Page => _pagesPastFirst + 1;
 
     /// <summary>The page size, as clamped by the constructor.</summary>
-    public int PageSize { get; }
+    public int PageSize => _sizePastDefault + DefaultPageSize;
 
     /// <summary>
     /// Number of rows to skip for the current page. A page past <see cref="int.MaxValue"/> rows skips

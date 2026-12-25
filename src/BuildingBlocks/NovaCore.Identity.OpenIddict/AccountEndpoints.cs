@@ -31,6 +31,18 @@ internal static class AccountEndpoints
     private static readonly MessageResponse ConfirmationResent =
         new("If the address belongs to an account that isn't confirmed yet, a new confirmation link has been sent.");
 
+    // The account's save lost to a concurrent write of it, so the change didn't happen.
+    private static readonly MessageResponse ChangedMeanwhile =
+        new("The account was changed by another request, so nothing was saved. Try again.");
+
+    // The same after an authenticator code was accepted: a code works once.
+    private static readonly MessageResponse ChangedMeanwhileCodeUsed =
+        new("The account was changed by another request, so nothing was saved. Try again with a new authenticator code.");
+
+    // "Sign out everywhere" without a new security stamp, lost to concurrent writes or refused by a user validator.
+    private static readonly MessageResponse SignedOutInPart =
+        new("The refresh tokens were revoked, but the account couldn't be saved, so a browser may still be signed in. Try again.");
+
     [SuppressMessage("Maintainability", "CA1506:Avoid excessive class coupling",
         Justification = "The account API's route table: one Map call per endpoint, each naming its handler and the types of its request and response (docs/plan/RESEARCH.md R-117).")]
     public static RouteGroupBuilder Map(IEndpointRouteBuilder endpoints, bool allowRegistration)
@@ -235,23 +247,25 @@ internal static class AccountEndpoints
             ? TypedResults.Ok(new MeResponse(userId, currentUser.UserName, currentUser.Email, currentUser.Roles, currentUser.Permissions))
             : TypedResults.Unauthorized();
 
-    private static async Task<Results<NoContent, UnauthorizedHttpResult>> LogoutAll(
+    private static async Task<Results<NoContent, Conflict<MessageResponse>, UnauthorizedHttpResult>> LogoutAll(
         UserManager<ApplicationUser> users,
         ICurrentUser currentUser,
         IOpenIddictTokenManager tokens,
         IOpenIddictAuthorizationManager authorizations,
-        SecurityAuditLogger audit,
-        CancellationToken cancellationToken)
+        SecurityAuditLogger audit)
     {
         var user = await FindAsync(users, currentUser);
         if (user is null)
             return TypedResults.Unauthorized();
 
-        // A new security stamp ends the provider's sign-in cookie on its next use.
-        await users.UpdateSecurityStampAsync(user);
-        await RevokeSessionsAsync(user, tokens, authorizations, cancellationToken);
+        // A new security stamp ends the provider's sign-in cookie on its next use. LostWriteRepeatingUsers repeats one lost
+        // to a concurrent write of the account. The refresh tokens end without it too: a user validator the account no
+        // longer passes refuses the stamp every time, and would otherwise keep them alive for good. A stolen cookie still
+        // stays signed in then, so the answer isn't a success.
+        var stamped = await users.UpdateSecurityStampAsync(user);
+        await RevokeSessionsAsync(user, tokens, authorizations);
         audit.SessionsRevoked(user.Id, "logout-all");
-        return TypedResults.NoContent();
+        return stamped.Succeeded ? TypedResults.NoContent() : TypedResults.Conflict(SignedOutInPart);
     }
 
     private static async Task<Results<NoContent, ValidationProblem, UnauthorizedHttpResult>> ChangePassword(
@@ -261,8 +275,7 @@ internal static class AccountEndpoints
         IOpenIddictTokenManager tokens,
         IOpenIddictAuthorizationManager authorizations,
         SecurityAuditLogger audit,
-        HttpContext context,
-        CancellationToken cancellationToken)
+        HttpContext context)
     {
         var user = await FindAsync(users, currentUser);
         if (user is null)
@@ -291,22 +304,23 @@ internal static class AccountEndpoints
         await users.ResetAccessFailedCountAsync(user);
 
         // Defence in depth: a password change ends every session.
-        await RevokeSessionsAsync(user, tokens, authorizations, cancellationToken);
+        await RevokeSessionsAsync(user, tokens, authorizations);
         audit.PasswordChanged(user.Id);
         audit.SessionsRevoked(user.Id, "password-changed");
         return TypedResults.NoContent();
     }
 
     // Refresh tokens and authorizations can be revoked; issued access tokens stay valid until they expire (15 minutes).
+    // It takes no token: it follows a saved change (a new password, say), and a client that leaves then must not keep the
+    // old sessions alive.
     internal static async Task RevokeSessionsAsync(
         ApplicationUser user,
         IOpenIddictTokenManager tokens,
-        IOpenIddictAuthorizationManager authorizations,
-        CancellationToken cancellationToken)
+        IOpenIddictAuthorizationManager authorizations)
     {
         var subject = user.Id.ToString();
-        await tokens.RevokeBySubjectAsync(subject, cancellationToken);
-        await authorizations.RevokeBySubjectAsync(subject, cancellationToken);
+        await tokens.RevokeBySubjectAsync(subject, CancellationToken.None);
+        await authorizations.RevokeBySubjectAsync(subject, CancellationToken.None);
     }
 
     internal sealed record TwoFactorSetupResponse(string SharedKey, string AuthenticatorUri);
@@ -336,7 +350,10 @@ internal static class AccountEndpoints
         var key = await users.GetAuthenticatorKeyAsync(user);
         if (string.IsNullOrEmpty(key))
         {
-            await users.ResetAuthenticatorKeyAsync(user);
+            // A key that wasn't saved would end up in the authenticator app, and none of its codes would work.
+            if (!(await users.ResetAuthenticatorKeyAsync(user)).Succeeded)
+                return TypedResults.Conflict(ChangedMeanwhile);
+
             key = await users.GetAuthenticatorKeyAsync(user);
         }
 
@@ -349,7 +366,7 @@ internal static class AccountEndpoints
     }
 
     // Also the way to new recovery codes while two-factor authentication is on: the same proof, no endpoint of its own.
-    private static async Task<Results<Ok<RecoveryCodesResponse>, ValidationProblem, UnauthorizedHttpResult>> EnableTwoFactor(
+    private static async Task<Results<Ok<RecoveryCodesResponse>, Conflict<MessageResponse>, ValidationProblem, UnauthorizedHttpResult>> EnableTwoFactor(
         TwoFactorCodeRequest request,
         UserManager<ApplicationUser> users,
         ICurrentUser currentUser,
@@ -357,8 +374,7 @@ internal static class AccountEndpoints
         IOpenIddictTokenManager tokens,
         IOpenIddictAuthorizationManager authorizations,
         SecurityAuditLogger audit,
-        HttpContext context,
-        CancellationToken cancellationToken)
+        HttpContext context)
     {
         var user = await FindAsync(users, currentUser);
         if (user is null)
@@ -366,6 +382,11 @@ internal static class AccountEndpoints
 
         if (await VerifyPasswordAndCodeAsync(users, user, request, audit, context) is { } problem)
             return problem;
+
+        // The codes first (null when their save is lost): two-factor authentication never turns on without them, and codes
+        // of an account that still has it off do nothing.
+        if (await users.GenerateNewTwoFactorRecoveryCodesAsync(user, 10) is not { } recoveryCodes)
+            return TypedResults.Conflict(ChangedMeanwhileCodeUsed);
 
         if (await users.GetTwoFactorEnabledAsync(user))
         {
@@ -373,21 +394,22 @@ internal static class AccountEndpoints
         }
         else
         {
+            if (!(await users.SetTwoFactorEnabledAsync(user, true)).Succeeded)
+                return TypedResults.Conflict(ChangedMeanwhileCodeUsed);
+
             // The sessions so far began without the second factor (a stolen refresh token among them), so they end.
-            await users.SetTwoFactorEnabledAsync(user, true);
-            await RevokeSessionsAsync(user, tokens, authorizations, cancellationToken);
+            await RevokeSessionsAsync(user, tokens, authorizations);
 
             // An administrator's permissions depend on it (IdentityPermissionResolver).
-            await cache.RemovePermissionsAsync(user.Id.ToString(), cancellationToken);
+            await cache.RemovePermissionsAsync(user.Id.ToString(), CancellationToken.None);
             audit.TwoFactorEnabled(user.Id);
             audit.SessionsRevoked(user.Id, "two-factor-enabled");
         }
 
-        var recoveryCodes = await users.GenerateNewTwoFactorRecoveryCodesAsync(user, 10);
-        return TypedResults.Ok(new RecoveryCodesResponse(recoveryCodes?.ToArray() ?? []));
+        return TypedResults.Ok(new RecoveryCodesResponse([.. recoveryCodes]));
     }
 
-    private static async Task<Results<NoContent, ValidationProblem, UnauthorizedHttpResult>> DisableTwoFactor(
+    private static async Task<Results<NoContent, Conflict<MessageResponse>, ValidationProblem, UnauthorizedHttpResult>> DisableTwoFactor(
         TwoFactorCodeRequest request,
         UserManager<ApplicationUser> users,
         ICurrentUser currentUser,
@@ -395,8 +417,7 @@ internal static class AccountEndpoints
         IOpenIddictTokenManager tokens,
         IOpenIddictAuthorizationManager authorizations,
         SecurityAuditLogger audit,
-        HttpContext context,
-        CancellationToken cancellationToken)
+        HttpContext context)
     {
         var user = await FindAsync(users, currentUser);
         if (user is null)
@@ -405,10 +426,14 @@ internal static class AccountEndpoints
         if (await VerifyPasswordAndCodeAsync(users, user, request, audit, context) is { } problem)
             return problem;
 
-        await users.SetTwoFactorEnabledAsync(user, false);
-        await users.ResetAuthenticatorKeyAsync(user);
-        await RevokeSessionsAsync(user, tokens, authorizations, cancellationToken);
-        await cache.RemovePermissionsAsync(user.Id.ToString(), cancellationToken);
+        // One save for both (the reset saves the account and renews the security stamp, as SetTwoFactorEnabledAsync would):
+        // with two, the second could be lost and leave the old key for the next setup.
+        user.TwoFactorEnabled = false;
+        if (!(await users.ResetAuthenticatorKeyAsync(user)).Succeeded)
+            return TypedResults.Conflict(ChangedMeanwhileCodeUsed);
+
+        await RevokeSessionsAsync(user, tokens, authorizations);
+        await cache.RemovePermissionsAsync(user.Id.ToString(), CancellationToken.None);
         audit.TwoFactorDisabled(user.Id);
         audit.SessionsRevoked(user.Id, "two-factor-disabled");
 

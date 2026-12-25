@@ -18,15 +18,20 @@ namespace NovaCore.Identity.OpenIddict;
 /// the sample, a full queue doesn't make the writer wait: the waiting would hold up exactly the requests that send an
 /// email and reveal accounts again. The email that doesn't fit is dropped and logged; the user asks for it again.</item>
 /// <item>The queue lives in memory: an email still in it when the process stops is lost, and the user asks for the link
-/// again. A failed send is logged and the next email goes on.</item>
+/// again. A failed send is logged and the next email goes on, and so is one that takes longer than a minute: a mail
+/// server that stops answering must not hold up every later email (<c>SmtpClient.Timeout</c> doesn't apply to its
+/// asynchronous sends).</item>
 /// <item>Neither the address nor the body, link or code, which are credentials, reaches the log.</item>
 /// </list>
 /// </remarks>
-internal sealed partial class EmailQueue(IServiceScopeFactory scopeFactory, ILogger<EmailQueue> logger) : BackgroundService
+internal sealed partial class EmailQueue(IServiceScopeFactory scopeFactory, TimeProvider timeProvider, ILogger<EmailQueue> logger)
+    : BackgroundService
 {
     // Room for a burst far above what the "strict" rate limit lets one client send; full only when the mail server is
     // stuck.
     private const int Capacity = 1000;
+
+    private static readonly TimeSpan SendTimeout = TimeSpan.FromMinutes(1);
 
     private readonly Channel<AccountEmail> _emails = Channel.CreateBounded<AccountEmail>(
         new BoundedChannelOptions(Capacity) { FullMode = BoundedChannelFullMode.Wait, SingleReader = true });
@@ -49,9 +54,13 @@ internal sealed partial class EmailQueue(IServiceScopeFactory scopeFactory, ILog
     {
         try
         {
-            // A scope per email: the host's sender may be scoped.
+            using var timeout = new CancellationTokenSource(SendTimeout, timeProvider);
+            using var send = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+
+            // A scope per email: the host's sender may be scoped. A sender that ignores its token is left behind at the
+            // timeout; at the host's stop it still gets the host's shutdown time to finish.
             await using var scope = scopeFactory.CreateAsyncScope();
-            await scope.ServiceProvider.GetRequiredService<IEmailSender>().SendAsync(email, cancellationToken);
+            await scope.ServiceProvider.GetRequiredService<IEmailSender>().SendAsync(email, send.Token).WaitAsync(timeout.Token);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {

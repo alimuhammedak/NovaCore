@@ -8,7 +8,8 @@ namespace NovaCore.Identity.OpenIddict;
 /// Sends the provider's transactional emails, such as the email confirmation link. Outside Development the host must
 /// register one (SMTP, a mail API, ...): the host does not start without it. The provider calls it in the background,
 /// one email at a time, after the request has been answered, so a slow mail server doesn't show in the response time;
-/// an exception is logged and the next email goes on.
+/// an exception is logged and the next email goes on. A send gets one minute: then its token is cancelled, the failure is
+/// logged and the next email goes on, whether or not the sender has stopped. Pass the token on to the mail client.
 /// </summary>
 public interface IEmailSender
 {
@@ -16,7 +17,7 @@ public interface IEmailSender
     /// <param name="toEmail">The recipient's address.</param>
     /// <param name="subject">The subject line.</param>
     /// <param name="htmlBody">The HTML body. It may contain a confirmation link, which is a credential.</param>
-    /// <param name="cancellationToken">Cancels the send.</param>
+    /// <param name="cancellationToken">Cancels the send: the host stops, or the send took longer than a minute.</param>
     /// <returns>A task that completes when the email is handed over.</returns>
     Task SendAsync(string toEmail, string subject, string htmlBody, CancellationToken cancellationToken = default);
 
@@ -28,7 +29,7 @@ public interface IEmailSender
     /// the text.
     /// </summary>
     /// <param name="email">The email. Its link, code and body are credentials: don't log them.</param>
-    /// <param name="cancellationToken">Cancels the send.</param>
+    /// <param name="cancellationToken">Cancels the send: the host stops, or the send took longer than a minute.</param>
     /// <returns>A task that completes when the email is handed over.</returns>
     Task SendAsync(AccountEmail email, CancellationToken cancellationToken)
     {

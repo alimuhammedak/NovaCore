@@ -18,14 +18,14 @@ These are the NuGet packages a NovaCore host builds on (docs/plan/ANALYSIS.md §
   belong here.
 
 - **`NovaCore.AspNetCore`** — the web host: `IModule` + `AddModule<TModule>()`/`MapModules`, `AddCoreDefaults`
-  (health + HttpClient resilience), `AddCoreWeb`/`UseCoreWeb`, the exception mapping (`ExceptionMapping`, RFC 9457) and
+  (health + HttpClient resilience, which never retries a POST or a PATCH), `AddCoreWeb`/`UseCoreWeb`, the exception mapping (`ExceptionMapping`, RFC 9457) and
   the `AppException` types, `ResultHttpExtensions.ToHttpResult`, JWT auth (`AddCoreAuthentication`: `Jwt:Authority` +
   JWKS, asymmetric keys only, D-028), permission authz (every registered `IPermissionResolver` + a claims transformation
   that resolves permissions on the server and caches them in HybridCache; `ClaimsTransformationStartupCheck` stops a
   host with another `IClaimsTransformation`), the request's tenant (`ITenantResolver`, which the multi-tenancy add-on
   implements: the transformation asks it and caches its decision with the permissions, then gives the scope's
   `TenantContext` the validated tenant; `RequireTenant()` answers 403 without one) (`Authorization/`), the OpenAPI document (its 401/403 per operation, `AuthorizationResponsesTransformer`; a type nested
-  in a public type, a feature's `Request`/`Response`, named with its declaring type, `SchemaReferenceIds`; a `[Required]` string's `minLength: 1` and non-whitespace pattern, an `[EmailAddress]`'s `format: email`, `StringValidationSchemaTransformer`; an integer route, query or header parameter as `integer` in its type's range, `IntegerParameterSchemaTransformer`), `SecurityHeadersMiddleware`, HybridCache (`AddCoreCaching`). Depends on
+  in a public type, a feature's `Request`/`Response`, named with its declaring type and, when two types' names still come out the same, a number on the later one (the JSON Patch documents count as one type, as the framework has it), `SchemaReferenceIds`; a `[Required]` string's `minLength: 1` and non-whitespace pattern (in `allOf` next to a pattern of the property's own), an `[EmailAddress]`'s `format: email`, `StringValidationSchemaTransformer`; an integer route, query or header parameter as `integer` in its type's range, which a `[Range]` narrows, `IntegerParameterSchemaTransformer`), `SecurityHeadersMiddleware`, HybridCache (`AddCoreCaching`). Depends on
   Abstractions + `FrameworkReference Microsoft.AspNetCore.App`, never on EntityFrameworkCore.
 
 - **`NovaCore.EntityFrameworkCore`** — persistence without ASP.NET Core: `AddModuleDatabase` (the host's database for
@@ -42,14 +42,18 @@ These are the NuGet packages a NovaCore host builds on (docs/plan/ANALYSIS.md §
   `OutboxInterceptor` adds the outbox rows in `SavingChanges`, which EF Core runs before it detects changes and saves,
   so they share the save's transaction and a retrying execution strategy replays them with the entities (R-068). It
   clears the entities' buffers in `SavedChanges` only: a failed save keeps them, and its retry skips the event ids whose
-  rows the context already tracks (R-144).
+  rows the context already tracks (R-144). It remembers which entity raised each row and detaches an unsaved row whose
+  entity the context no longer tracks; don't decide that by the buffer, which `SaveChanges(false)` has already cleared
+  when a rolled-back save is repeated.
   `AddCorePersistence` also registers `OutboxDispatcher` (a `BackgroundService`): a pass at startup, then every 5 seconds
   on a `PeriodicTimer` driven by `TimeProvider`. It reads each outbox in `Id` order in keyset batches, gives each message
   a DI scope for its handlers and records the finished handlers in `outbox_consumers` (key: the message's `Id` + the
   handler, FK with cascade delete). Each pass then deletes the processed messages older than `ProcessedRetention`
   (7 days) in SQL, a batch per statement, on the `(ProcessedOnUtc, Id)` index (F6c.3, D-059); the SQLite test databases
   store `DateTimeOffset` as ticks so they can run it too. It opens no transaction, so every query and write is a retriable unit of the context's execution strategy.
-  The interval, batch size, 10 attempts and the retention are constants: no consumer needs them configurable yet (Y-19).
+  A context whose pass fails backs off on its own (10, 20, 40, then 60 seconds) until a pass succeeds. A failed cleanup
+  doesn't fail the pass: it is logged (event 24) and tried again on the next one.
+  The interval, batch size, 10 attempts, the longest back-off and the retention are constants: no consumer needs them configurable yet (Y-19).
   A message keeps the saving scope's tenant and W3C trace context; the dispatcher gives the handlers' scope that tenant
   and runs them in a consumer span (D-081).
   **Tenant isolation** (`MultiTenancy/`) comes with `AddModuleDbContext` on every context: an options extension whose
@@ -59,7 +63,13 @@ These are the NuGet packages a NovaCore host builds on (docs/plan/ANALYSIS.md §
   EF Core keys its internal service provider by the singleton interceptors' instances, and an instance per host built
   one provider per host until `ManyServiceProvidersCreatedWarning` (R-130). The tenant convention also makes `TenantId` a concurrency
   token, so an `UPDATE`/`DELETE` matches the row's tenant too (a detached copy can't reach another tenant's row by its
-  key). `TenantData` (a singleton) deletes a tenant's rows from every module context, each in a scope of that tenant and
+  key). A changed owned entity leaves its owner's entry `Unchanged`, so `TenantWriteGuard` and
+  `AuditableEntityInterceptor` find that owner through `OwnedEntityChanges` (by the ownership's foreign key: the owner's
+  navigation no longer holds a removed one) and treat it as modified; a new rule about a saved row uses it too.
+  The token covers only an `UPDATE` of the table with the tenant, so the guard makes such an owner, and an entity in
+  several tables, write its tenant again; where the model doesn't let a save write it (part of a key) `TenantRow` looks
+  the row up. An owned type with a key of its own has its owner's key as a token too (`KeepUnderItsOwner`).
+  `TenantData` (a singleton) deletes a tenant's rows from every module context, each in a scope of that tenant and
   one transaction, dependents first, with the module's own filters off by their names.
 
 **Add-ons** (optional; they reference the core packages only, never another add-on, D-076 (2)):
@@ -67,7 +77,8 @@ These are the NuGet packages a NovaCore host builds on (docs/plan/ANALYSIS.md §
 message and scopes, metrics and traces, all over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; a Serilog host keeps
 its logs in Serilog, which doesn't write to other providers; the outbox handlers' spans by the source name
 `NovaCore.EntityFrameworkCore`; `service.version` is the assembly the host passes, `typeof(Program).Assembly`, none
-without it: the add-on finds no assembly itself, Y-20), `NovaCore.Scalar`
+without it: the add-on finds no assembly itself, Y-20; `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES` win over the
+code's name and version), `NovaCore.Scalar`
 (`MapCoreScalar`), `NovaCore.Identity.OpenIddict` (`AddCoreIdentityServer`: an OpenID Connect provider on ASP.NET Core
 Identity + OpenIddict, D-026), `NovaCore.MultiTenancy` (`AddCoreMultiTenancy`: tenants, memberships, their roles and the
 life cycle, with no third-party library; it uses AspNetCore for the tenant resolution and EntityFrameworkCore for
@@ -75,6 +86,7 @@ life cycle, with no third-party library; it uses AspNetCore for the tenant resol
 ignores the scope's tenant, so every query in it names its tenant or subject; `TenantsOfAsync` answers for active tenants
 only, `MembershipsOfAsync` for every status (a rule about the person asks that one). No HTTP endpoint (D-076 (10)). A
 method that changes what a member may do drops the permission cache; `RenameAsync` doesn't, since no cache holds the name.
+`RemoveMemberAsync` drops it also when it finds no member: the first try of a repeated call may have committed.
 A new third-party integration becomes a new add-on, not a dependency of the core.
 
 `NovaCore.Identity.OpenIddict` owns `IdentityServerDbContext` but no migrations: it doesn't reference
@@ -145,7 +157,7 @@ assembly that declares the request types, so each module calls it (root `CLAUDE.
 - **They are NuGet packages, so their public surface is tracked:**
   - Every public member has an XML doc comment. The docs also appear in consumers' OpenAPI documents (R-041), so
     describe behaviour and keep the claims true to the code.
-  - `PublicAPI.Shipped.txt` lists the API of the current release (0.3.0) and `PublicAPI.Unshipped.txt` every change since
+  - `PublicAPI.Shipped.txt` lists the API of the current release (0.3.1) and `PublicAPI.Unshipped.txt` every change since
     (RS0016/RS0017).
   - Package validation compares each package with the last release, but only where packing passes
     `-p:PackageValidationBaselineVersion=<v>`: `ci.yml`'s `package-validation` job and `release.yml`, each in its

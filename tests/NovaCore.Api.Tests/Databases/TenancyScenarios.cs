@@ -20,11 +20,9 @@ namespace NovaCore.Api.Tests.Databases;
 /// D-076 (9)); the directory lists a tenant's members and a person's memberships, and renames a tenant (F11.1, D-111 (1)).
 /// Every test works with tenants and subjects of its own, so the tests of a class share one database.
 /// </summary>
-public abstract class TenancyScenarios<TFixture>(TFixture fixture) : IClassFixture<TFixture>
+public abstract class TenancyScenarios<TFixture>(TFixture fixture) : TenantOwnedEntityScenarios<TFixture>(fixture)
     where TFixture : TenancyFixture
 {
-    protected TFixture Fixture { get; } = fixture;
-
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -61,42 +59,50 @@ public abstract class TenancyScenarios<TFixture>(TFixture fixture) : IClassFixtu
         Assert.Empty(await TextsAsync(Guid.NewGuid()));
     }
 
-    [Fact]
-    public async Task A_new_row_gets_the_scopes_tenant()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_new_row_gets_the_scopes_tenant(bool synchronous)
     {
         var tenant = Guid.NewGuid();
 
-        var id = await AddNoteAsync(tenant, "mine");
+        var id = await AddNoteAsync(tenant, "mine", synchronous: synchronous);
 
         Assert.Equal(tenant, await Fixture.InScopeAsync(tenant, notes => notes.Notes.Where(n => n.Id == id)
             .Select(n => n.TenantId).SingleAsync(Cancellation)));
     }
 
-    [Fact]
-    public async Task A_new_row_without_a_tenant_is_refused()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_new_row_without_a_tenant_is_refused(bool synchronous)
     {
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => AddNoteAsync(tenant: null, "nobody's"));
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => AddNoteAsync(tenant: null, "nobody's", synchronous: synchronous));
 
         Assert.Contains("needs a tenant", error.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task A_new_row_of_another_tenant_is_refused()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_new_row_of_another_tenant_is_refused(bool synchronous)
     {
         var (mine, theirs) = (Guid.NewGuid(), Guid.NewGuid());
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => Fixture.InScopeAsync(mine, notes =>
         {
             notes.Notes.Add(new Note("planted") { TenantId = theirs });
-            return notes.SaveChangesAsync(Cancellation);
+            return SaveAsync(notes, synchronous);
         }));
 
         Assert.Contains("another tenant", error.Message, StringComparison.Ordinal);
         Assert.Empty(await TextsAsync(theirs));
     }
 
-    [Fact]
-    public async Task Moving_a_row_to_another_tenant_is_refused()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Moving_a_row_to_another_tenant_is_refused(bool synchronous)
     {
         var (mine, theirs) = (Guid.NewGuid(), Guid.NewGuid());
         var id = await AddNoteAsync(mine, "mine");
@@ -105,15 +111,17 @@ public abstract class TenancyScenarios<TFixture>(TFixture fixture) : IClassFixtu
         {
             var note = await notes.Notes.SingleAsync(n => n.Id == id, Cancellation);
             note.TenantId = theirs;
-            return await notes.SaveChangesAsync(Cancellation);
+            return await SaveAsync(notes, synchronous);
         }));
 
         Assert.Equal(["mine"], await TextsAsync(mine));
         Assert.Empty(await TextsAsync(theirs));
     }
 
-    [Fact]
-    public async Task Changing_or_deleting_another_tenants_row_is_refused()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Changing_or_deleting_another_tenants_row_is_refused(bool synchronous)
     {
         var (mine, theirs) = (Guid.NewGuid(), Guid.NewGuid());
         var id = await AddNoteAsync(theirs, "theirs");
@@ -122,12 +130,12 @@ public abstract class TenancyScenarios<TFixture>(TFixture fixture) : IClassFixtu
         await Assert.ThrowsAsync<InvalidOperationException>(() => Fixture.InScopeAsync(mine, notes =>
         {
             notes.Notes.Attach(new Note(id, "overwritten") { TenantId = theirs }).Property(n => n.Text).IsModified = true;
-            return notes.SaveChangesAsync(Cancellation);
+            return SaveAsync(notes, synchronous);
         }));
         await Assert.ThrowsAsync<InvalidOperationException>(() => Fixture.InScopeAsync(mine, notes =>
         {
             notes.Notes.Remove(new Note(id, "theirs") { TenantId = theirs });
-            return notes.SaveChangesAsync(Cancellation);
+            return SaveAsync(notes, synchronous);
         }));
 
         Assert.Equal(["theirs"], await TextsAsync(theirs));
@@ -365,6 +373,40 @@ public abstract class TenancyScenarios<TFixture>(TFixture fixture) : IClassFixtu
     }
 
     [Fact]
+    public async Task Ending_a_membership_that_is_already_gone_still_drops_the_cached_access()
+    {
+        var alice = Subject();
+        var tenant = await Fixture.AddTenantAsync(alice);
+        using var client = Fixture.ClientFor(alice);
+        Assert.Equal([NotesPermissions.Read, NotesPermissions.Write], await PermissionsAsync(client, tenant));
+
+        // As the first call's delete that committed without its caller learning of it: the call is then repeated.
+        await DeleteMembershipRowAsync(tenant, alice);
+        var repeated = await Fixture.InDirectoryAsync(directory => directory.RemoveMemberAsync(tenant, alice, Cancellation));
+        var response = await client.GetAsync(NotesOf(tenant), Cancellation);
+
+        Assert.Equal("tenant.member_not_found", repeated.Error.Code);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_membership_that_was_already_gone_when_ended_can_be_added_again_in_the_same_scope()
+    {
+        var alice = Subject();
+        var tenant = await Fixture.AddTenantAsync();
+
+        await Fixture.InDirectoryAsync(async directory =>
+        {
+            Assert.True((await directory.AddMemberAsync(tenant, alice, [TenancyFixture.Reader], Cancellation)).IsSuccess);
+            await DeleteMembershipRowAsync(tenant, alice);
+            Assert.Equal("tenant.member_not_found", (await directory.RemoveMemberAsync(tenant, alice, Cancellation)).Error.Code);
+            Assert.True((await directory.AddMemberAsync(tenant, alice, [TenancyFixture.Reader], Cancellation)).IsSuccess);
+        });
+
+        Assert.Equal(alice, Assert.Single(await MembersAsync(tenant)).Subject);
+    }
+
+    [Fact]
     public async Task A_member_without_a_role_works_in_the_tenant_with_no_permission()
     {
         var alice = Subject();
@@ -432,6 +474,36 @@ public abstract class TenancyScenarios<TFixture>(TFixture fixture) : IClassFixtu
     }
 
     [Fact]
+    public async Task Two_simultaneous_adds_of_one_member_both_succeed_and_the_later_ones_roles_stay()
+    {
+        var alice = Subject();
+        var tenant = await Fixture.AddTenantAsync();
+
+        // The other call finds no member either and saves first.
+        Fixture.StoreRace.RunBeforeNextSave(() => AddMemberAsync(tenant, alice, TenancyFixture.Reader));
+        await AddMemberAsync(tenant, alice, TenancyFixture.Writer);
+
+        var member = Assert.Single(await MembersAsync(tenant, scopeTenant: null));
+        Assert.Equal(alice, member.Subject);
+        Assert.Equal([TenancyFixture.Writer], member.Roles);
+    }
+
+    [Fact]
+    public async Task An_add_that_fails_for_another_reason_still_throws()
+    {
+        var tenant = await Fixture.AddTenantAsync();
+
+        // The tenant goes between the check and the save, so the membership's foreign key fails.
+        Fixture.StoreRace.RunBeforeNextSave(() => Fixture.InDirectoryAsync(async directory =>
+        {
+            Assert.True((await directory.CloseAsync(tenant, Cancellation)).IsSuccess);
+            Assert.True((await directory.DeleteAsync(tenant, Cancellation)).IsSuccess);
+        }));
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => AddMemberAsync(tenant, Subject(), TenancyFixture.Writer));
+    }
+
+    [Fact]
     public async Task The_tenants_of_a_subject_are_its_active_memberships_with_their_roles_by_name()
     {
         var alice = Subject();
@@ -489,6 +561,36 @@ public abstract class TenancyScenarios<TFixture>(TFixture fixture) : IClassFixtu
         Assert.Equal([alice], (await MembersAsync(tenant)).Select(member => member.Subject), StringComparer.Ordinal);
         await MarkDeletingAsync(tenant);
         Assert.Equal([alice], (await MembersAsync(tenant)).Select(member => member.Subject), StringComparer.Ordinal);
+    }
+
+    // What a member's own screen or a rule about one member asks, without reading the whole tenant.
+    [Fact]
+    public async Task One_member_is_read_with_the_roles_held_in_that_tenant_in_every_status()
+    {
+        var alice = Subject();
+        var (tenant, other) = (await Fixture.AddTenantAsync(), await Fixture.AddTenantAsync());
+        await AddMemberAsync(tenant, alice, TenancyFixture.Reader, TenancyFixture.Writer);
+        await AddMemberAsync(tenant, Subject(), TenancyFixture.Reader);
+        await AddMemberAsync(other, alice, TenancyFixture.Reader);
+
+        var member = await MemberAsync(tenant, alice);
+
+        Assert.NotNull(member);
+        Assert.Equal(alice, member.Subject);
+        Assert.Equal([TenancyFixture.Reader, TenancyFixture.Writer], member.Roles);
+        await ChangeAsync(directory => directory.CloseAsync(tenant, Cancellation));
+        Assert.Equal(alice, (await MemberAsync(tenant, alice))?.Subject);
+    }
+
+    [Fact]
+    public async Task Somebody_who_is_not_a_member_and_an_unknown_tenant_have_no_member_to_read()
+    {
+        var alice = Subject();
+        await Fixture.AddTenantAsync(alice);
+
+        Assert.Null(await MemberAsync(await Fixture.AddTenantAsync(), alice));
+        Assert.Null(await MemberAsync(Guid.NewGuid(), alice));
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => MemberAsync(Guid.NewGuid(), " "));
     }
 
     // Unlike an unknown tenant, which is not found.
@@ -767,12 +869,33 @@ public abstract class TenancyScenarios<TFixture>(TFixture fixture) : IClassFixtu
         Assert.DoesNotContain(closed, notYet);
     }
 
+    [Fact]
+    public async Task A_cutoff_in_another_offset_is_the_same_moment()
+    {
+        var closed = await Fixture.AddTenantAsync();
+        var beforeClosing = TimeProvider.System.GetUtcNow();
+        await ChangeAsync(directory => directory.CloseAsync(closed, Cancellation));
+        var afterClosing = TimeProvider.System.GetUtcNow();
+        var istanbul = TimeSpan.FromHours(3);
+
+        var passed = await Fixture.InDirectoryAsync(directory =>
+            directory.ClosedBeforeAsync(afterClosing.AddSeconds(1).ToOffset(istanbul), Cancellation));
+        var notYet = await Fixture.InDirectoryAsync(directory =>
+            directory.ClosedBeforeAsync(beforeClosing.AddSeconds(-1).ToOffset(istanbul), Cancellation));
+
+        Assert.Contains(closed, passed);
+        Assert.DoesNotContain(closed, notYet);
+    }
+
     private static string Subject() => Guid.NewGuid().ToString();
 
     private Task ChangeAsync(Func<TenantDirectory, Task<Result>> change) =>
         Fixture.InDirectoryAsync(async directory => Assert.True((await change(directory)).IsSuccess));
 
     // The tenant's members, asked for in a scope of its own that works in scopeTenant, or in none.
+    private Task<TenantMember?> MemberAsync(Guid tenant, string subject) =>
+        Fixture.InDirectoryAsync(directory => directory.MemberAsync(tenant, subject, Cancellation));
+
     private async Task<IReadOnlyList<TenantMember>> MembersAsync(Guid tenant, Guid? scopeTenant = null)
     {
         await using var scope = Fixture.Host.Services.CreateAsyncScope();
@@ -843,14 +966,20 @@ public abstract class TenancyScenarios<TFixture>(TFixture fixture) : IClassFixtu
     private static async Task<string[]> PermissionsAsync(HttpClient client, Guid tenant) =>
         (await client.GetFromJsonAsync<string[]>(new Uri($"/api/v1/tenants/{tenant}/permissions", UriKind.Relative), Cancellation))!;
 
-    private Task<Guid> AddNoteAsync(Guid? tenant, string text, bool archived = false) =>
+    private Task<Guid> AddNoteAsync(Guid? tenant, string text, bool archived = false, bool synchronous = false) =>
         Fixture.InScopeAsync(tenant, async notes =>
         {
             var note = new Note(text) { Archived = archived };
             notes.Notes.Add(note);
-            await notes.SaveChangesAsync(Cancellation);
+            await SaveAsync(notes, synchronous);
             return note.Id;
         });
+
+    // EF Core runs an interceptor's synchronous and asynchronous methods apart, so the write guard needs both.
+    private static Task<int> SaveAsync(NotesDbContext notes, bool synchronous) =>
+        synchronous ? Task.FromResult(Save(notes)) : notes.SaveChangesAsync(Cancellation);
+
+    private static int Save(NotesDbContext notes) => notes.SaveChanges();
 
     // The tenancy store's types are the add-on's own; its table is changed with SQL every provider runs.
     private async Task MarkDeletingAsync(Guid tenant)
@@ -861,6 +990,16 @@ public abstract class TenancyScenarios<TFixture>(TFixture fixture) : IClassFixtu
         // Only names, quoted by the provider, go into the text; the values are parameters.
         var update = $"UPDATE {sql.Table("tenants")} SET {sql.Column("Status")} = {{0}} WHERE {sql.Column("Id")} = {{1}}";
         Assert.Equal(1, await store.Database.ExecuteSqlRawAsync(update, [(int)TenantStatus.Deleting, tenant], Cancellation));
+    }
+
+    // Ends a membership without the directory, which then has dropped nothing from the cache.
+    private async Task DeleteMembershipRowAsync(Guid tenant, string subject)
+    {
+        await using var scope = Fixture.Host.Services.CreateAsyncScope();
+        var store = scope.ServiceProvider.GetRequiredService<MultiTenancyDbContext>();
+        var sql = new PortableSql(store);
+        var delete = $"DELETE FROM {sql.Table("memberships")} WHERE {sql.Column("TenantId")} = {{0}} AND {sql.Column("Subject")} = {{1}}";
+        Assert.Equal(1, await store.Database.ExecuteSqlRawAsync(delete, [tenant, subject], Cancellation));
     }
 
     private Task<List<string>> TextsAsync(Guid? tenant) =>

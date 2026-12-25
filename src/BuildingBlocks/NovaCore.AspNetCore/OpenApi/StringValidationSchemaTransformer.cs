@@ -10,7 +10,10 @@ namespace NovaCore.AspNetCore.OpenApi;
 /// refuses an empty or whitespace-only string (<c>minLength: 1</c> unless a larger one is set, and a pattern that asks
 /// for one character that isn't whitespace), and <see cref="EmailAddressAttribute"/> refuses a string that isn't an
 /// address (<c>format: email</c>). The attributes are read where the validation reads them, on the property
-/// (D-103 (1)); a schema that already has a pattern or a format keeps it.
+/// (D-103 (1)). A pattern of the property's own (<see cref="RegularExpressionAttribute"/>) stays and the one for
+/// <see cref="RequiredAttribute"/> goes into <c>allOf</c> next to it, since the validation applies both; a format the
+/// schema already has stays. Both rules are about a <see cref="string"/>: <see cref="RequiredAttribute"/> accepts every
+/// value of another type the JSON writes as a string (a <see cref="Uri"/>, a <see cref="char"/>, an enum).
 /// </summary>
 internal sealed class StringValidationSchemaTransformer : IOpenApiSchemaTransformer
 {
@@ -19,7 +22,7 @@ internal sealed class StringValidationSchemaTransformer : IOpenApiSchemaTransfor
 
     public Task TransformAsync(OpenApiSchema schema, OpenApiSchemaTransformerContext context, CancellationToken cancellationToken)
     {
-        if (context.JsonPropertyInfo?.AttributeProvider is not { } attributes
+        if (context.JsonPropertyInfo is not { AttributeProvider: { } attributes } property || property.PropertyType != typeof(string)
             || schema.Type is not { } type || !type.HasFlag(JsonSchemaType.String))
             return Task.CompletedTask;
 
@@ -27,7 +30,10 @@ internal sealed class StringValidationSchemaTransformer : IOpenApiSchemaTransfor
         {
             if (schema.MinLength is null or < 1)
                 schema.MinLength = 1;
-            schema.Pattern ??= NotWhiteSpacePattern;
+            if (schema.Pattern is null)
+                schema.Pattern = NotWhiteSpacePattern;
+            else
+                (schema.AllOf ??= []).Add(new OpenApiSchema { Pattern = NotWhiteSpacePattern });
         }
 
         if (attributes.IsDefined(typeof(EmailAddressAttribute), inherit: true))

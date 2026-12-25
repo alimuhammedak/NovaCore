@@ -14,7 +14,7 @@ namespace NovaCore.Identity.OpenIddict;
 /// approved key derivation function. The hasher is Identity's <see cref="PasswordHasher{TUser}"/> with its defaults
 /// (PBKDF2-HMAC-SHA512, 100,000 iterations), not the host's 600,000: a sign-in tries up to ten hashes. The hashes live
 /// under a token name of their own, so a plain-text code stored by Identity never matches (DECISIONS D-053 (3)).
-/// It also reports a token lost to a concurrent request as a concurrency failure, like the base class reports a user
+/// It also reports a token or a role lost to a concurrent request as a concurrency failure, like the base class reports a user
 /// changed by one (<see cref="UpdateAsync"/>), and an account added by one as a duplicate user name
 /// (<see cref="CreateAsync"/>).
 /// </remarks>
@@ -35,21 +35,27 @@ internal sealed class HashedRecoveryCodesUserStore(IdentityServerDbContext conte
     /// Saves the user, answering <see cref="IdentityErrorDescriber.ConcurrencyFailure"/> when a token it adds was added by
     /// another request in the meantime. Two requests verifying a user's first authenticator code (or replacing their first
     /// recovery codes) both add the token: the loser's save fails on the token's key, not on the user's concurrency stamp,
-    /// so without this it would surface as a 500 instead of a refused code (DECISIONS D-058).
+    /// so without this it would surface as a 500 instead of a refused code (DECISIONS D-058). A role that another request
+    /// gave the user in the meantime fails on its key the same way.
     /// </summary>
     public override async Task<IdentityResult> UpdateAsync(ApplicationUser user, CancellationToken cancellationToken = default)
     {
+        IdentityResult result;
         try
         {
-            return await base.UpdateAsync(user, cancellationToken);
+            result = await base.UpdateAsync(user, cancellationToken);
         }
         catch (DbUpdateException exception)
         {
-            if (!await ForgetLostTokensAsync(exception, cancellationToken))
+            if (!await ForgetLostTokensAsync(exception, cancellationToken) && !await LostRoleAsync(exception, cancellationToken))
                 throw;
 
-            return IdentityResult.Failed(ErrorDescriber.ConcurrencyFailure());
+            result = IdentityResult.Failed(ErrorDescriber.ConcurrencyFailure());
         }
+
+        if (!result.Succeeded)
+            ForgetLostRoles(user);
+        return result;
     }
 
     /// <summary>
@@ -107,6 +113,35 @@ internal sealed class HashedRecoveryCodesUserStore(IdentityServerDbContext conte
     {
         ArgumentNullException.ThrowIfNull(user);
         return (await HashesAsync(user, cancellationToken)).Count;
+    }
+
+    // A lost save leaves the role to add and the changed user tracked. The context's next save, of something else (the
+    // invitation of the account), would send both again and fail.
+    private void ForgetLostRoles(ApplicationUser user)
+    {
+        var added = Context.ChangeTracker.Entries<IdentityUserRole<Guid>>()
+            .Where(entry => entry.State == EntityState.Added && entry.Entity.UserId == user.Id)
+            .ToList();
+        if (added.Count == 0)
+            return;
+
+        foreach (var entry in added)
+            entry.State = EntityState.Detached;
+        Context.Entry(user).State = EntityState.Detached;
+    }
+
+    // Whether the save failed on a role that the database now holds: another request gave it.
+    private async Task<bool> LostRoleAsync(DbUpdateException exception, CancellationToken cancellationToken)
+    {
+        foreach (var entry in exception.Entries)
+        {
+            if (entry is { State: EntityState.Added, Entity: IdentityUserRole<Guid> role }
+                && await Context.UserRoles.AsNoTracking().AnyAsync(stored =>
+                    stored.UserId == role.UserId && stored.RoleId == role.RoleId, cancellationToken))
+                return true;
+        }
+
+        return false;
     }
 
     // The added tokens of the failed save that the database now holds: another request added them. They are detached, so

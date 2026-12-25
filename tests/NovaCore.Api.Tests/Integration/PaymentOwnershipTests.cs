@@ -41,6 +41,61 @@ public sealed class PaymentOwnershipTests(NovaCoreApiFactory factory) : IClassFi
             .SingleAsync(TestContext.Current.CancellationToken));
     }
 
+    // SQLite keeps any number, so before the check this was a 201 here and a 500 on SQL Server, whose column refuses it.
+    [Fact]
+    public async Task A_payment_whose_amount_the_column_cannot_hold_is_refused()
+    {
+        var productId = await factory.AddProductAsync(stock: 5, price: 9999999999999999.99m);
+        using var client = factory.CreateClientWithPermissions(PaymentsPermissions.Create);
+
+        var one = await client.PostAsJsonAsync("/api/v1/payments", new { productId, quantity = 1 }, TestContext.Current.CancellationToken);
+        var two = await client.PostAsJsonAsync("/api/v1/payments", new { productId, quantity = 2 }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Created, one.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, two.StatusCode);
+        var problem = await two.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        Assert.Contains("payment.amount_too_large", problem.GetRawText(), StringComparison.Ordinal);
+    }
+
+    // The payment is settled later, by the outbox, so the caller comes back to this address for the outcome.
+    [Fact]
+    public async Task A_created_payment_is_at_the_address_its_answer_names()
+    {
+        var productId = await factory.AddProductAsync(stock: 5, price: 10m);
+        using var client = factory.CreateClientWithPermissions(PaymentsPermissions.Create, PaymentsPermissions.Read);
+
+        var created = await client.PostAsJsonAsync("/api/v1/payments", new { productId, quantity = 2 }, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var paymentId = (await created.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken)).GetProperty("paymentId").GetGuid();
+        var response = await client.GetAsync(created.Headers.Location, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var payment = await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        Assert.Equal(paymentId, payment.GetProperty("id").GetGuid());
+        Assert.Equal(20m, payment.GetProperty("amount").GetDecimal());
+    }
+
+    // Another caller's payment answers like one that doesn't exist: a 403 would say that it does.
+    [Fact]
+    public async Task Another_callers_payment_is_not_found_without_read_all()
+    {
+        var theirs = await AddPaymentAsync("owner-e");
+        using var client = factory.CreateClientWithPermissions(PaymentsPermissions.Read);
+        using var auditor = factory.CreateClientWithPermissions(PaymentsPermissions.Read, PaymentsPermissions.ReadAll);
+
+        var refused = await client.GetAsync(new Uri($"/api/v1/payments/{theirs}", UriKind.Relative), TestContext.Current.CancellationToken);
+        var unknown = await client.GetAsync(new Uri($"/api/v1/payments/{Guid.NewGuid()}", UriKind.Relative), TestContext.Current.CancellationToken);
+        var audited = await auditor.GetAsync(new Uri($"/api/v1/payments/{theirs}", UriKind.Relative), TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, audited.StatusCode);
+        foreach (var response in new[] { refused, unknown })
+        {
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            var problem = await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+            Assert.Equal("payment.not_found", problem.GetProperty("code").GetString());
+        }
+    }
+
     [Fact]
     public async Task A_caller_sees_only_their_own_payments()
     {

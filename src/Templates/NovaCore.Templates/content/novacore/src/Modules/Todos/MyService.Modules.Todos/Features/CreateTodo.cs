@@ -16,7 +16,11 @@ namespace MyService.Modules.Todos.Features;
 /// </summary>
 public static class CreateTodo
 {
-    public sealed record Request([property: Required, MaxLength(200)] string Title);
+    // The pattern refuses a NUL, which PostgreSQL can't store.
+    public sealed record Request(
+        [property: Required, MaxLength(200)]
+        [property: RegularExpression(@"^[^\u0000]*$", ErrorMessage = "The field {0} must not contain a NUL character.")]
+        string Title);
 
     public sealed record Response(Guid Id);
 

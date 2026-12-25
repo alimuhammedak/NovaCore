@@ -94,8 +94,7 @@ internal static class PasswordCodeEndpoints
         PasswordResetCodes codes,
         IOpenIddictTokenManager tokens,
         IOpenIddictAuthorizationManager authorizations,
-        SecurityAuditLogger audit,
-        CancellationToken cancellationToken)
+        SecurityAuditLogger audit)
     {
         var user = await users.FindByEmailAsync(request.Email);
         if (user is null || !await users.IsEmailConfirmedAsync(user))
@@ -117,7 +116,7 @@ internal static class PasswordCodeEndpoints
 
         // The reset renewed the security stamp (the provider's sign-in cookie ends); the refresh tokens go too, since a
         // reset may follow a compromise.
-        await AccountEndpoints.RevokeSessionsAsync(user, tokens, authorizations, cancellationToken);
+        await AccountEndpoints.RevokeSessionsAsync(user, tokens, authorizations);
         audit.PasswordReset(user.Id);
         audit.SessionsRevoked(user.Id, "password-reset");
         return TypedResults.Ok(PasswordReset);

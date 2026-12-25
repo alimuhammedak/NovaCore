@@ -37,6 +37,7 @@ namespace MyService.Api.Todos.Migrations
                         .HasColumnType("character varying(256)");
 
                     b.Property<bool>("IsCompleted")
+                        .IsConcurrencyToken()
                         .HasColumnType("boolean");
 
                     b.Property<DateTimeOffset?>("ModifiedAtUtc")

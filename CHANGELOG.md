@@ -7,6 +7,118 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-25
+
+### Added
+
+- Multi-tenancy: `TenantDirectory.MemberAsync(tenant, subject, ct)` returns one member with the roles held in the tenant,
+  whatever its status, without reading everyone; null for somebody who isn't a member and for an unknown tenant. It checks
+  no permission: the calling endpoint does.
+- Identity provider: the seeded roles' names are public constants, `IdentityRoles.Administrator` and `IdentityRoles.User`.
+
+### Changed
+
+- **Behaviour change:** `AddCoreDefaults` no longer retries a POST or a PATCH of any `HttpClient`. The standard
+  resilience handler repeated them after a timeout or a 5xx too, so a mail or payment API that accepted a request but
+  answered slowly got it twice. GET, PUT, DELETE and the other methods are retried as before; the timeouts and the circuit
+  breaker still cover every method. For a client whose API recognizes a repeated request (an idempotency key), replace
+  the handler: `services.AddHttpClient("payments").ConfigureAdditionalHttpMessageHandlers((handlers, _) =>
+  handlers.Remove(handlers.OfType<ResilienceHandler>().Single())).AddStandardResilienceHandler()`.
+- OpenTelemetry: `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES` win over the `service.name` and `service.version` that
+  `AddCoreObservability` sets, which overrode them. A host that has them set reports under those names from now on.
+- Outbox dispatcher: a module context whose pass fails (an unreachable database, a missing table) is tried again after
+  10, 20, 40 and then every 60 seconds instead of every 5, with one error log per try (event 23, which now names the
+  wait). Its first pass that succeeds brings the 5 seconds back; the other modules keep theirs. A failed deletion of the
+  expired messages is a warning of its own (event 24) and delays nothing.
+- `Serilog.Sinks.Console` 6.1.2 and `Serilog.Sinks.Seq` 9.2.0, the sinks `BMD.NovaCore.Serilog` brings.
+- Template: the generated test project uses xUnit v3 4.0.4.
+- Template: the generated host logs EF Core from Warning up. At Information every SQL statement was logged and exported,
+  the outbox's queries every five seconds included. In an existing project add
+  `"Microsoft.EntityFrameworkCore": "Warning"` to `Logging:LogLevel`.
+- Template: the generated CI also runs every Monday, so an advisory published between two pushes fails it.
+- Template: the generated Dependabot configuration also updates the NuGet packages, weekly and 7 days after a release:
+  the `BMD.NovaCore.*` packages together, the minor and patch updates of the others in two groups.
+- Template: the generated .NET tool manifest is `.config/dotnet-tools.json` instead of `dotnet-tools.json` in the root.
+  Dependabot finds the tools (`dotnet-ef`, `nuget-license`) only there; move the file in an existing project to get their
+  updates. The `dotnet tool` commands stay the same.
+
+### Fixed
+
+- Identity provider: an email send that never finishes no longer holds up every later account email until a restart. Each
+  `IEmailSender` call gets one minute: then its token is cancelled, the failure is logged (event 32) and the next email
+  goes, also when the sender ignores the token.
+- Identity provider: a role given to an account is no longer lost to a concurrent write of the account. The save is
+  repeated, up to five times, so a registered or invited account gets the `User` role (it stayed without one, and
+  `InviteAsync` threw), and giving a role from the admin API no longer answers 400 for it. After a repeated save
+  (`UserManager.AddToRoleAsync`, `UpdateSecurityStampAsync`, `AccessFailedAsync`) the passed account has the stored
+  values, so a token made from it works and it can be saved again.
+- Identity provider: the seed creates the administrator and gives the role in one transaction. A failure between the two
+  left an account without the role that every later start skipped, logged as created. An account that already uses
+  `Identity:Seed:AdminEmail` still gets no role.
+- Identity provider: a client that leaves right after its change is saved no longer keeps the old sessions alive. The
+  revocation after a password change or reset, turning two-factor authentication on or off, `/logout-all` and a role
+  change now runs to its end.
+- Tenant deletion: a tenant entity whose abstract root is mapped with `UseTpcMappingStrategy()` fails the deletion, as a TPT
+  one does. It was skipped, so its rows stayed in the database although `TenantDirectory.DeleteAsync` reported success.
+- Reference modules: a payment whose amount (price times quantity) the `decimal(18,2)` column can't hold is a 400
+  (`payment.amount_too_large`) instead of a 500 on SQL Server.
+- Reference modules: the `Location` of a created payment, `GET /api/v1/payments/{id}`, exists; it was a 404, so a caller
+  could read the outcome only from the list. Somebody else's payment is a 404 without `payments:read-all`.
+- Reference modules: `GET /api/v1/products?search=` takes `%`, `_` and `[` as text, not as wildcards.
+- Reference modules: products with the same name and payments of the same moment keep one order, so a page no longer
+  repeats or skips one.
+- Identity provider: a save of the account that loses to a concurrent write of it is no longer answered as a success.
+  Removing a role, `/2fa/setup`, `/2fa/enable` and `/2fa/disable` answer 409 with nothing changed, audited or revoked,
+  and two-factor authentication never turns on without its recovery codes. `/logout-all` renews a lost security stamp
+  again, up to five times, so a provider cookie no longer survives it; still without a new stamp it revokes the refresh
+  tokens as before and answers 409.
+- Identity provider: wrong passwords and codes that overlap all count toward lockout. A count lost to a concurrent write
+  of the account was dropped, so parallel guesses fit more than five tries before the account locked.
+- Outbox: an entity that is detached after a failed save no longer leaves its events behind. The next save of something
+  else on the same context wrote them, so handlers ran for an entity that was never saved.
+- Auditing: a save that adds, changes or removes only an owned entity (`OwnsOne`, `OwnsMany`, nested ones too) now stamps
+  the owner's `ModifiedAtUtc` and `ModifiedBy`. They kept the values of the last change of the owner's own columns.
+- Outbox dispatcher: on PostgreSQL a handler's exception whose message held a NUL or half a surrogate pair (also one the
+  2000-character cut left) couldn't be recorded, so its message was tried forever and blocked every later one of the
+  module. The recorded text now drops NULs and replaces lone halves with U+FFFD.
+- A NUL character in a request is no longer a 500 on PostgreSQL, which can't store or look up one. Reference modules and
+  the template: a name, description or title with one is a 400, and a product search for one finds nothing. Identity
+  provider: a display name or a role to assign with one is a 400, `AccountInvitations.CreateAccountAsync` answers
+  `invitation.invalid_display_name`, an email address with one belongs to no account, and an authorization or sign-out
+  request with one is `invalid_request`. The OpenAPI document shows the new patterns.
+- `new PaginationRequest()` and `default(PaginationRequest)` are page 1 of the default size, as documented, and equal to
+  `new PaginationRequest(1)`. Both had page and size 0, so the query returned an empty page.
+- Multi-tenancy: two simultaneous `TenantDirectory.AddMemberAsync` calls for the same new member both succeed, and the
+  member keeps the later call's roles. The second one threw `DbUpdateException`.
+- Multi-tenancy: `TenantDirectory.RemoveMemberAsync` drops the person's cached access also when it answers
+  `tenant.member_not_found`. A removal that was saved but whose answer got lost, or whose caller had left, kept that
+  access until `Cache:PermissionExpiration` passed, however often the call was repeated.
+- Multi-tenancy: `TenantDirectory.ClosedBeforeAsync` takes a cutoff in any offset on PostgreSQL. One whose offset wasn't
+  zero threw `ArgumentException`.
+- Tenant isolation: a save that adds, changes or removes only an owned entity (`OwnsOne`, `OwnsMany`, nested ones too) of
+  another tenant's row, or of any tenant's row in a scope without a tenant, is refused like a change of the row itself.
+  It was saved without an error when the row had been read across tenants.
+- Tenant isolation: a detached copy (`Attach`, `Update`) can no longer change what another tenant's row owns in a table of
+  its own (`OwnsMany`, or `OwnsOne` with `ToTable`), nor that row's columns in a second table (`UseTptMappingStrategy`,
+  `SplitToTable`). It could when it claimed the scope's tenant for the row, or put the other tenant's owned item under a
+  row of its own: these tables' statements named no tenant. The save fails with `DbUpdateConcurrencyException`, as it
+  already did for the row's own columns. A save that changes only such an owned entity now also updates its owner's row (the
+  tenant, to the same value), or looks the owner up first when the tenant is part of a key. The owner's key on an owned
+  type with a key of its own is a concurrency token; no migration.
+- Tenant isolation: a tenant entity whose model configures a query filter of its own under the tenant filter's name
+  (`TenantQueryFilter.Name`) fails the model, as intended. The tenant filter silently replaced it, so the module's rule was
+  lost; tenants stayed isolated.
+- OpenAPI document: two different types whose schema names came out the same (`CreateTodoRequest` and
+  `CreateTodo.Request`, or types of two namespaces) no longer share one schema, which documented an operation with the
+  other's body: the first keeps the name, the next one gets a number (`CreateTodoRequest2`). A type nested in a generic
+  type has a valid schema name (no backtick). Other names don't change, and all JSON Patch documents still share one schema.
+- OpenAPI document: an integer parameter with a route constraint (`{id:int}`) shows its type's range, and a `[Range]`
+  wider than the type no longer hides it.
+- OpenAPI document: a `[Required]` string with a `[RegularExpression]` shows both rules (`[Required]`'s in `allOf`), and a
+  `[Required]` value of another type (`char`, `Uri`) no longer gets a string's rules, which the validation doesn't apply.
+- Template: of two requests that complete the same todo at once, the later one is a 409 (`todo.already_completed`) instead
+  of a second 204. `Todo.IsCompleted` is a concurrency token; no schema change.
+
 ## [0.3.0] - 2026-12-24
 
 ### Added
@@ -34,6 +146,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the core's and writes the header itself.
 
 ## [0.2.1] - 2026-12-24
+
+Not published on its own: its changes shipped in 0.3.0.
 
 ### Changed
 

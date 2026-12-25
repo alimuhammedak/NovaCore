@@ -13,7 +13,7 @@ namespace MyService.Modules.Todos.Features;
 
 /// <summary>
 /// Completes a todo. The entity decides whether it can (<c>Todo.Complete</c>); its <see cref="Result"/> becomes a 204,
-/// or a 409 ProblemDetails for a todo that is already completed.
+/// or a 409 ProblemDetails for a todo that is already completed, also when another request completes it at the same time.
 /// </summary>
 public static class CompleteTodo
 {
@@ -35,8 +35,18 @@ public static class CompleteTodo
             return Result.Failure(Error.NotFound("todo.not_found", $"Todo '{id}' was not found.")).ToHttpResult();
 
         var result = todo.Complete();
-        if (result.IsSuccess)
+        if (result.IsFailure)
+            return result.ToHttpResult();
+
+        try
+        {
             await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Another request completed the todo after this one read it (IsCompleted is a concurrency token).
+            return Result.Failure(Error.Conflict("todo.already_completed", $"Todo '{todo.Title}' is already completed.")).ToHttpResult();
+        }
 
         return result.ToHttpResult();
     }

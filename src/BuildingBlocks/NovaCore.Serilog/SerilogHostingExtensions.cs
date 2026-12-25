@@ -11,6 +11,11 @@ public static class SerilogHostingExtensions
     /// Replaces the default logging with Serilog: console output, plus Seq when <c>Seq:ServerUrl</c> is configured.
     /// Pair it with Serilog's <c>app.UseSerilogRequestLogging()</c> for one summary line per HTTP request.
     /// </summary>
+    /// <remarks>
+    /// The levels are fixed: Information, and Warning for <c>Microsoft.AspNetCore</c> and
+    /// <c>Microsoft.EntityFrameworkCore</c>. Serilog replaces the logger factory, so <c>Logging:LogLevel</c> doesn't change
+    /// them and no other logging provider gets the records. A host that needs other levels registers Serilog itself.
+    /// </remarks>
     public static IHostApplicationBuilder AddCoreLogging(this IHostApplicationBuilder builder)
     {
         builder.Services.AddSerilog((services, configuration) =>

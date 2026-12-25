@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using NovaCore.Abstractions.Messaging;
 using NovaCore.Api.Tests.IdentityServer;
 using NovaCore.Modules.Catalog.Infrastructure;
 using NovaCore.Modules.Payments.Infrastructure;
@@ -80,6 +81,10 @@ public abstract class DatabaseApiFactory : ApiFactory, IAsyncLifetime
                 ["ConnectionStrings:Database"] = Database.ConnectionString,
                 ["Database:ApplyMigrations"] = "true"
             }));
+
+        // For OutboxScenarios: an event of the tests' own, whose handler fails with a text a database may refuse.
+        builder.ConfigureServices(services =>
+            services.AddScoped<IDomainEventHandler<UnusualFailure>, UnusualFailureHandler>());
 
         if (IsItsOwnAuthority)
         {

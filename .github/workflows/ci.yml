@@ -3,6 +3,10 @@ name: CI
 on:
   push:
   pull_request:
+  # Weekly, on the default branch: an advisory published after the last push fails the restore or the vulnerability
+  # check. Jobs that only judge a change (api-contract, package-validation, secret-scan) skip this run.
+  schedule:
+    - cron: '23 4 * * 1' # Mondays 04:23 UTC
 
 # Every job states what it needs; the workflow grants nothing by default.
 permissions: {}
@@ -157,6 +161,7 @@ jobs:
   # revision's: a breaking change fails unless eng/openapi-breaking-accepted.txt accepts it (oasdiff from an image pinned
   # by digest, docs/plan/DECISIONS.md D-061). The full history gives the branch point from main.
   api-contract:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -207,6 +212,7 @@ jobs:
   # runs and pull requests from forks run this job too. Change PACKAGE_BASELINE_VERSION here and in release.yml together,
   # to the version just released (docs/plan/RESEARCH.md R-162).
   package-validation:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -239,6 +245,7 @@ jobs:
   # rules plus the reviewed test credentials), found values redacted in the log. The pre-commit hook in .githooks scans
   # staged changes the same way (docs/plan/DECISIONS.md D-051 (4)).
   secret-scan:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

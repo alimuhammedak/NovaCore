@@ -3,6 +3,10 @@ name: CI
 on:
   push:
   pull_request:
+  # Weekly, on the default branch: an advisory published after the last push fails the restore or the vulnerability
+  # check.
+  schedule:
+    - cron: '23 4 * * 1' # Mondays 04:23 UTC
 
 # Every job states what it needs; the workflow grants nothing by default.
 permissions: {}

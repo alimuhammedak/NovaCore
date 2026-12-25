@@ -92,7 +92,9 @@ public class OpenApiTests(NovaCoreApiFactory factory) : IClassFixture<NovaCoreAp
     [InlineData("/api/v1/auth/register", "email", "format", "email")]
     [InlineData("/api/v1/auth/password/forgot", "email", "format", "email")]
     [InlineData("/api/v1/auth/register", "email", "pattern", @"[^\s\u0085]")]
-    [InlineData("/api/v1/products", "name", "pattern", @"[^\s\u0085]")]
+    // A property with a pattern of its own keeps it; [Required]'s goes next to it (OpenApiSchemaTests).
+    [InlineData("/api/v1/products", "name", "pattern", @"^[^\u0000]*$")]
+    [InlineData("/api/v1/products", "description", "pattern", @"^[^\u0000]*$")]
     public async Task Request_schemas_carry_the_string_rules(string path, string property, string keyword, string value)
     {
         var schema = await RequestPropertySchema(path, property);
@@ -104,7 +106,7 @@ public class OpenApiTests(NovaCoreApiFactory factory) : IClassFixture<NovaCoreAp
     [Fact]
     public async Task Optional_strings_get_no_string_rules()
     {
-        var schema = await RequestPropertySchema("/api/v1/products", "description");
+        var schema = await RequestPropertySchema("/api/v1/auth/session/login", "returnUrl");
 
         Assert.False(schema.TryGetProperty("pattern", out _));
         Assert.False(schema.TryGetProperty("format", out _));

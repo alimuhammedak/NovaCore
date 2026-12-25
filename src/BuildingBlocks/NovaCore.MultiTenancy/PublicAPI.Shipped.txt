@@ -72,3 +72,4 @@ static NovaCore.MultiTenancy.TenantMember.operator !=(NovaCore.MultiTenancy.Tena
 static NovaCore.MultiTenancy.TenantMember.operator ==(NovaCore.MultiTenancy.TenantMember? left, NovaCore.MultiTenancy.TenantMember? right) -> bool
 static NovaCore.MultiTenancy.TenantMembershipDetails.operator !=(NovaCore.MultiTenancy.TenantMembershipDetails? left, NovaCore.MultiTenancy.TenantMembershipDetails? right) -> bool
 static NovaCore.MultiTenancy.TenantMembershipDetails.operator ==(NovaCore.MultiTenancy.TenantMembershipDetails? left, NovaCore.MultiTenancy.TenantMembershipDetails? right) -> bool
+NovaCore.MultiTenancy.TenantDirectory.MemberAsync(System.Guid tenantId, string! subject, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<NovaCore.MultiTenancy.TenantMember?>!

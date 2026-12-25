@@ -88,7 +88,9 @@ they show a cross-module write through events both ways (DECISIONS D-034): a pay
   The module's `services.AddValidation()` call makes .NET 10 run them before the handler and answer 400 with a
   validation ProblemDetails. Without that call nothing is validated, and nothing fails either. A rule no built-in
   attribute expresses: a custom `ValidationAttribute` for one value (`CreatePayment`'s `NotEmpty`), `IValidatableObject`
-  for several properties. Add the endpoint to `ValidationTests`.
+  for several properties. Add the endpoint to `ValidationTests`. PostgreSQL can't store a NUL (a 500), so text that reaches the
+  database refuses it with `[RegularExpression]` (`ProductConfiguration.TextPattern`); the
+  OpenAPI document shows `[Required]`'s own rule next to it, so the pattern needn't repeat it.
 - **Don't reach across modules' data.** Need another module's data? Call its `*.Contracts` interface
   (resolved via DI at runtime) — like `Payments` calling `IProductCatalog`.
 - **`WithTags` on the group** requires `using Microsoft.AspNetCore.Http;`.

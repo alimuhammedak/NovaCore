@@ -37,7 +37,7 @@ public sealed class AccountInvitations
         Error.Conflict("invitation.address_taken", "Another account holds the address as its user name.");
 
     private static readonly Error InvalidDisplayName = Error.Validation(
-        "invitation.invalid_display_name", $"The display name is longer than {ApplicationUser.MaxDisplayNameLength} characters.");
+        "invitation.invalid_display_name", $"The display name is longer than {ApplicationUser.MaxDisplayNameLength} characters or holds a NUL character.");
 
     private readonly UserManager<ApplicationUser> _users;
     private readonly RoleManager<ApplicationRole> _roles;
@@ -146,14 +146,15 @@ public sealed class AccountInvitations
     /// <param name="cancellationToken">Cancels the call before anything is saved.</param>
     /// <returns>
     /// The account's id, the <c>sub</c> of its tokens; or <c>invitation.invalid_display_name</c> (validation) when the name is
-    /// too long; or, as for <see cref="InviteAsync"/>, <c>invitation.invalid_email</c> (validation) or
+    /// too long or holds a NUL character, which PostgreSQL can't store; or, as for <see cref="InviteAsync"/>, <c>invitation.invalid_email</c> (validation) or
     /// <c>invitation.address_taken</c> (conflict). Two calls racing to create one account both return the one created.
     /// </returns>
     public async Task<Result<Guid>> CreateAccountAsync(string email, string? displayName, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(email);
 
-        if (displayName?.Length > ApplicationUser.MaxDisplayNameLength)
+        if (displayName is not null
+            && (displayName.Length > ApplicationUser.MaxDisplayNameLength || displayName.Contains('\0', StringComparison.Ordinal)))
             return Result.Failure<Guid>(InvalidDisplayName);
         // The user name's column holds no more, so a longer address would fail the insert on a real database.
         if (email.Length > EmailRecipientLimit.MaxAddressLength)

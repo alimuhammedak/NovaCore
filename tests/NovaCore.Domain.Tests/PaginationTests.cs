@@ -24,6 +24,31 @@ public class PaginationTests
         Assert.Equal(expected, new PaginationRequest(1, requested).PageSize);
     }
 
+    // Neither runs the constructor: C# zero-initializes the struct for both.
+    [Fact]
+    public void A_request_made_without_the_constructor_is_the_first_page_of_the_default_size()
+    {
+        var expected = new PaginationRequest(1, PaginationRequest.DefaultPageSize);
+
+        foreach (var request in new[] { new PaginationRequest(), default })
+        {
+            Assert.Equal((1, PaginationRequest.DefaultPageSize, 0), (request.Page, request.PageSize, request.Skip));
+            Assert.Equal(expected, request);
+            Assert.Equal(expected.GetHashCode(), request.GetHashCode());
+        }
+    }
+
+    [Theory]
+    [InlineData(int.MinValue, int.MinValue, 1, PaginationRequest.DefaultPageSize)]
+    [InlineData(int.MaxValue, 1, int.MaxValue, 1)]
+    [InlineData(2, int.MaxValue, 2, PaginationRequest.MaxPageSize)]
+    public void The_boundary_values_come_back_as_clamped(int page, int pageSize, int expectedPage, int expectedSize)
+    {
+        var request = new PaginationRequest(page, pageSize);
+
+        Assert.Equal((expectedPage, expectedSize), (request.Page, request.PageSize));
+    }
+
     [Fact]
     public void Skip_is_computed_from_page_and_size()
     {
@@ -38,6 +63,15 @@ public class PaginationTests
         Assert.Equal(4, page.TotalPages);
         Assert.True(page.HasPreviousPage);
         Assert.True(page.HasNextPage);
+    }
+
+    [Fact]
+    public void PagedList_without_a_page_size_has_no_pages()
+    {
+        var page = new PagedList<int>([], page: 1, pageSize: 0, totalCount: 10);
+
+        Assert.Equal(0, page.TotalPages);
+        Assert.False(page.HasNextPage);
     }
 
     [Fact]

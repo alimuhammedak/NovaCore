@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -26,6 +27,10 @@ namespace NovaCore.EntityFrameworkCore.Messaging;
 /// every handler has finished, the message is marked processed.</item>
 /// <item>A failure counts an attempt; the next pass tries again. After <see cref="MaxAttempts"/> the message stays in
 /// the outbox for inspection.</item>
+/// <item>A context whose pass fails (an unreachable database, a missing table) is left out of the next passes for a wait
+/// that doubles from <see cref="PollingInterval"/> with each failure in a row, up to <see cref="MaxBackoff"/>. Its first
+/// pass that succeeds ends that; the other contexts keep their interval. Only reading and delivering count: a failed
+/// cleanup is logged, and the next pass tries it again.</item>
 /// <item>Delivery is at least once: if the process stops between a handler's own save and its record, the handler runs
 /// again. Handlers must be idempotent.</item>
 /// <item>No transaction is opened here, so each query and write is a retriable unit of the context's execution
@@ -44,6 +49,9 @@ internal sealed partial class OutboxDispatcher(
 {
     /// <summary>How long the dispatcher waits between passes.</summary>
     public static readonly TimeSpan PollingInterval = TimeSpan.FromSeconds(5);
+
+    /// <summary>The longest wait between two passes over a context whose passes keep failing.</summary>
+    public static readonly TimeSpan MaxBackoff = TimeSpan.FromMinutes(1);
 
     /// <summary>The deliveries a message gets before it is left for inspection.</summary>
     public const int MaxAttempts = 10;
@@ -72,6 +80,10 @@ internal sealed partial class OutboxDispatcher(
     private static readonly ActivitySource Source =
         new(ActivitySourceName, typeof(OutboxDispatcher).Assembly.GetName().Version?.ToString());
 
+    // The contexts whose last pass failed: when it did (a timestamp, which a change of the wall clock doesn't move) and the
+    // wait before the next one. Only the loop below touches it.
+    private readonly Dictionary<Type, (long FailedAt, TimeSpan Wait)> _backoffs = [];
+
     /// <inheritdoc />
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -80,49 +92,76 @@ internal sealed partial class OutboxDispatcher(
         do
         {
             foreach (var context in contexts)
-                await DispatchAsync(context.ContextType, stoppingToken).ConfigureAwait(false);
+            {
+                if (!IsBackingOff(context.ContextType))
+                    await RunPassAsync(context.ContextType, stoppingToken).ConfigureAwait(false);
+            }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
     }
 
-    private async Task DispatchAsync(Type contextType, CancellationToken cancellationToken)
+    // A failure falls a little after its tick, so the tick the wait ends on comes a little early: half an interval of slack
+    // keeps it from slipping to the one after.
+    private bool IsBackingOff(Type contextType) =>
+        _backoffs.TryGetValue(contextType, out var backoff)
+        && timeProvider.GetElapsedTime(backoff.FailedAt) < backoff.Wait - (PollingInterval / 2);
+
+    private async Task RunPassAsync(Type contextType, CancellationToken cancellationToken)
     {
         try
         {
-            var scope = scopeFactory.CreateAsyncScope();
-            await using var scopeDisposal = scope.ConfigureAwait(false);
-            var outbox = (DbContext)scope.ServiceProvider.GetRequiredService(contextType);
-            if (outbox.Model.FindEntityType(typeof(OutboxMessage)) is null)
-                return;
-
-            // Keyset batches: a message that fails in this pass is not read again until the next one.
-            var after = 0L;
-            List<OutboxMessage> batch;
-            do
-            {
-                batch = await outbox.Set<OutboxMessage>()
-                    .AsNoTracking()
-                    .Where(message => message.ProcessedOnUtc == null && message.Attempts < MaxAttempts && message.Id > after)
-                    .OrderBy(message => message.Id)
-                    .Take(BatchSize)
-                    .ToListAsync(cancellationToken)
-                    .ConfigureAwait(false);
-
-                foreach (var message in batch)
-                {
-                    await DeliverAsync(outbox, message, cancellationToken).ConfigureAwait(false);
-                    after = message.Id;
-                }
-            }
-            while (batch.Count == BatchSize);
-
-            await DeleteExpiredAsync(outbox, cancellationToken).ConfigureAwait(false);
+            await DispatchAsync(contextType, cancellationToken).ConfigureAwait(false);
+            _backoffs.Remove(contextType);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             // The loop's boundary: an unreachable database or a missing table must not stop the host. Only the host's own
             // stop gets through.
-            LogPassFailed(contextType.Name, exception);
+            var wait = 2 * (_backoffs.TryGetValue(contextType, out var backoff) ? backoff.Wait : PollingInterval);
+            if (wait > MaxBackoff)
+                wait = MaxBackoff;
+            _backoffs[contextType] = (timeProvider.GetTimestamp(), wait);
+            LogPassFailed(contextType.Name, wait, exception);
+        }
+    }
+
+    private async Task DispatchAsync(Type contextType, CancellationToken cancellationToken)
+    {
+        var scope = scopeFactory.CreateAsyncScope();
+        await using var scopeDisposal = scope.ConfigureAwait(false);
+        var outbox = (DbContext)scope.ServiceProvider.GetRequiredService(contextType);
+        if (outbox.Model.FindEntityType(typeof(OutboxMessage)) is null)
+            return;
+
+        // Keyset batches: a message that fails in this pass is not read again until the next one.
+        var after = 0L;
+        List<OutboxMessage> batch;
+        do
+        {
+            batch = await outbox.Set<OutboxMessage>()
+                .AsNoTracking()
+                .Where(message => message.ProcessedOnUtc == null && message.Attempts < MaxAttempts && message.Id > after)
+                .OrderBy(message => message.Id)
+                .Take(BatchSize)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            foreach (var message in batch)
+            {
+                await DeliverAsync(outbox, message, cancellationToken).ConfigureAwait(false);
+                after = message.Id;
+            }
+        }
+        while (batch.Count == BatchSize);
+
+        try
+        {
+            await DeleteExpiredAsync(outbox, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            // Housekeeping: the events were delivered, so the pass didn't fail and the next ones mustn't wait.
+            LogCleanupFailed(contextType.Name, exception);
         }
     }
 
@@ -155,9 +194,7 @@ internal sealed partial class OutboxDispatcher(
             // A record that failed to save must not ride along with the next one.
             outbox.ChangeTracker.Clear();
 
-            var error = $"{exception.GetType().FullName}: {exception.Message}";
-            if (error.Length > MaxErrorLength)
-                error = error[..MaxErrorLength];
+            var error = ErrorText(exception);
             await row.ExecuteUpdateAsync(set => set
                 .SetProperty(stored => stored.Attempts, stored => stored.Attempts + 1)
                 .SetProperty(stored => stored.Error, error), cancellationToken)
@@ -169,6 +206,17 @@ internal sealed partial class OutboxDispatcher(
             else
                 LogDeliveryAbandoned(message.EventId, message.Type, attempt, exception);
         }
+    }
+
+    // PostgreSQL refuses a NUL and text that isn't valid UTF-16 (half a surrogate pair, the cut's included). A refused
+    // failure would never be counted, and its message would stop every pass before the ones after it. The round trip turns
+    // each lone half into U+FFFD, one character for one.
+    private static string ErrorText(Exception exception)
+    {
+        var error = $"{exception.GetType().FullName}: {exception.Message}".Replace("\0", string.Empty, StringComparison.Ordinal);
+        if (error.Length > MaxErrorLength)
+            error = error[..MaxErrorLength];
+        return Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(error));
     }
 
     // The handlers' scope is not the bookkeeping context's: a handler's unsaved changes can't be saved with a record.
@@ -279,6 +327,10 @@ internal sealed partial class OutboxDispatcher(
         Message = "Delivering outbox message {EventId} ({EventType}) failed {Attempts} times. It stays in the outbox for inspection and is not retried.")]
     private partial void LogDeliveryAbandoned(Guid eventId, string eventType, int attempts, Exception exception);
 
-    [LoggerMessage(EventId = 23, Level = LogLevel.Error, Message = "Dispatching the {Context} outbox failed. The next pass tries again.")]
-    private partial void LogPassFailed(string context, Exception exception);
+    [LoggerMessage(EventId = 23, Level = LogLevel.Error, Message = "Dispatching the {Context} outbox failed. It is tried again in about {Wait}.")]
+    private partial void LogPassFailed(string context, TimeSpan wait, Exception exception);
+
+    [LoggerMessage(EventId = 24, Level = LogLevel.Warning,
+        Message = "Deleting the expired messages of the {Context} outbox failed. The next pass tries it again; events are still delivered.")]
+    private partial void LogCleanupFailed(string context, Exception exception);
 }

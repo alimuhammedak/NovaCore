@@ -57,6 +57,15 @@ public class TenantModelTests
     }
 
     [Fact]
+    public void A_filter_of_the_modules_own_under_the_tenant_filters_name_fails_the_model()
+    {
+        // EF Core keeps one filter per name: the tenant filter would silently replace the module's, whose rule is then lost.
+        var error = Assert.Throws<InvalidOperationException>(() => ModelOf<TakenFilterNameContext>());
+
+        Assert.Contains($"('{TenantQueryFilter.Name}') of {nameof(Note)} can't be set", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_tenant_entity_whose_tenant_is_configured_as_no_concurrency_token_fails_the_model()
     {
         // The token keeps the tenant in every UPDATE and DELETE; a module turning it off would let a detached copy reach
@@ -89,6 +98,18 @@ public class TenantModelTests
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             provider.GetRequiredService<TenantData>().DeleteAsync(Guid.NewGuid(), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Deleting_a_tenant_whose_entity_maps_to_a_table_per_concrete_type_fails_with_ef_cores_reason()
+    {
+        // The abstract root has no table of its own, the derived type's rows would stay without a word.
+        await using var provider = ProviderOf<TpcTenantContext>();
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            provider.GetRequiredService<TenantData>().DeleteAsync(Guid.NewGuid(), TestContext.Current.CancellationToken));
+
+        Assert.Contains("TPC", error.Message, StringComparison.Ordinal);
     }
 
     // The model a module context gets when the module registers it.
@@ -144,12 +165,31 @@ public class TenantModelTests
             });
     }
 
+    private sealed class TakenFilterNameContext(DbContextOptions<TakenFilterNameContext> options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+            modelBuilder.Entity<Note>(note =>
+            {
+                note.Ignore(n => n.DomainEvents);
+                note.HasQueryFilter(TenantQueryFilter.Name, n => !n.Archived);
+            });
+    }
+
     private sealed class TptTenantContext(DbContextOptions<TptTenantContext> options) : DbContext(options)
     {
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             modelBuilder.Entity<TenantRoot>().UseTptMappingStrategy();
             modelBuilder.Entity<TenantLeaf>();
+        }
+    }
+
+    private sealed class TpcTenantContext(DbContextOptions<TpcTenantContext> options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<AbstractTenantRoot>().UseTpcMappingStrategy();
+            modelBuilder.Entity<ConcreteTenantLeaf>();
         }
     }
 
@@ -193,6 +233,18 @@ public class TenantModelTests
     }
 
     private sealed class TenantLeaf : TenantRoot
+    {
+        public string Text { get; set; } = string.Empty;
+    }
+
+    private abstract class AbstractTenantRoot : ITenantEntity
+    {
+        public Guid Id { get; set; }
+
+        public Guid TenantId { get; set; }
+    }
+
+    private sealed class ConcreteTenantLeaf : AbstractTenantRoot
     {
         public string Text { get; set; } = string.Empty;
     }

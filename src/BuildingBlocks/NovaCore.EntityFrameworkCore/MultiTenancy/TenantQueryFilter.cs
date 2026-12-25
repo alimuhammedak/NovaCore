@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.Extensions.DependencyInjection;
 using NovaCore.Abstractions.MultiTenancy;
 
@@ -47,6 +48,15 @@ public static class TenantQueryFilter
                 Expression.Call(TenantOfContext, context)),
             entity);
     }
+
+    /// <summary>
+    /// The names of the module's own filters on <paramref name="entityType"/>: turned off, they leave the tenant filter on.
+    /// </summary>
+    internal static string[] OthersOf(IReadOnlyEntityType entityType) =>
+        [.. entityType.GetRootType().GetDeclaredQueryFilters()
+            .Select(filter => filter.Key)
+            .OfType<string>()
+            .Where(name => !string.Equals(name, Name, StringComparison.Ordinal))];
 
     /// <summary>
     /// The tenant of the scope that resolved <paramref name="context"/>, or null: the context's application service

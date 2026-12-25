@@ -209,6 +209,16 @@
           "204": {
             "description": "No Content"
           },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -355,6 +365,16 @@
               }
             }
           },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
           "400": {
             "description": "Bad Request",
             "content": {
@@ -398,6 +418,16 @@
         "responses": {
           "204": {
             "description": "No Content"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
           },
           "400": {
             "description": "Bad Request",
@@ -1659,6 +1689,68 @@
           }
         }
       }
+    },
+    "/api/v1/payments/{id}": {
+      "get": {
+        "tags": [
+          "Payments"
+        ],
+        "summary": "Get your payment by id, or anyone's with payments:read-all",
+        "operationId": "GetPaymentById",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1687,8 +1779,13 @@
           "role": {
             "maxLength": 256,
             "minLength": 1,
-            "pattern": "[^\\s\\u0085]",
-            "type": "string"
+            "pattern": "^[^\\u0000]*$",
+            "type": "string",
+            "allOf": [
+              {
+                "pattern": "[^\\s\\u0085]"
+              }
+            ]
           }
         }
       },
@@ -1772,11 +1869,17 @@
           "name": {
             "maxLength": 200,
             "minLength": 1,
-            "pattern": "[^\\s\\u0085]",
-            "type": "string"
+            "pattern": "^[^\\u0000]*$",
+            "type": "string",
+            "allOf": [
+              {
+                "pattern": "[^\\s\\u0085]"
+              }
+            ]
           },
           "description": {
             "maxLength": 2000,
+            "pattern": "^[^\\u0000]*$",
             "type": [
               "null",
               "string"
@@ -2443,6 +2546,7 @@
           },
           "displayName": {
             "maxLength": 128,
+            "pattern": "^[^\\u0000]*$",
             "type": [
               "null",
               "string"
@@ -2620,11 +2724,17 @@
           "name": {
             "maxLength": 200,
             "minLength": 1,
-            "pattern": "[^\\s\\u0085]",
-            "type": "string"
+            "pattern": "^[^\\u0000]*$",
+            "type": "string",
+            "allOf": [
+              {
+                "pattern": "[^\\s\\u0085]"
+              }
+            ]
           },
           "description": {
             "maxLength": 2000,
+            "pattern": "^[^\\u0000]*$",
             "type": [
               "null",
               "string"

@@ -1,7 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using MyService.Modules.Todos.Authorization;
+using MyService.Modules.Todos.Infrastructure;
 using MyService.Modules.Todos.Mapping;
 using Xunit;
 
@@ -50,12 +53,14 @@ public sealed class TodosTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.False(todo.IsCompleted);
     }
 
-    [Fact]
-    public async Task An_empty_title_is_a_validation_problem()
+    [Theory]
+    [InlineData("")]
+    [InlineData("a\0b")]
+    public async Task A_title_that_is_empty_or_holds_a_NUL_is_a_validation_problem(string title)
     {
         using var client = TodosClient();
 
-        using var response = await client.PostAsJsonAsync(TodosUri, new { title = "" }, Cancellation);
+        using var response = await client.PostAsJsonAsync(TodosUri, new { title }, Cancellation);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>(Cancellation);
@@ -87,6 +92,31 @@ public sealed class TodosTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
         var todo = await client.GetFromJsonAsync<TodoDto>(new Uri($"/api/v1/todos/{id}", UriKind.Relative), Cancellation);
         Assert.True(todo!.IsCompleted);
+    }
+
+    // Both requests read the todo open; the one that saves later must not answer 204 too.
+    [Fact]
+    public async Task Completing_a_todo_another_request_completes_meanwhile_is_a_conflict()
+    {
+        using var client = TodosClient();
+        var id = await CreateTodoAsync(client, "Ship it");
+        var complete = new Uri($"/api/v1/todos/{id}/complete", UriKind.Relative);
+        var first = HttpStatusCode.Unused;
+        await using var host = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            services.ConfigureDbContext<TodosDbContext>(options => options.AddInterceptors(new BeforeSaveInterceptor(async () =>
+            {
+                using var response = await client.PostAsync(complete, content: null, Cancellation);
+                first = response.StatusCode;
+            })))));
+        using var slower = host.CreateClient();
+        slower.DefaultRequestHeaders.Authorization = client.DefaultRequestHeaders.Authorization;
+
+        using var second = await slower.PostAsync(complete, content: null, Cancellation);
+
+        Assert.Equal(HttpStatusCode.NoContent, first);
+        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+        var problem = await second.Content.ReadFromJsonAsync<JsonElement>(Cancellation);
+        Assert.Equal("todo.already_completed", problem.GetProperty("code").GetString());
     }
 
     [Fact]

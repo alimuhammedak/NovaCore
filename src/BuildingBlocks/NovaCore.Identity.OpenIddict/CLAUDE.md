@@ -70,7 +70,8 @@ over, plus the provider's own. Design sources: OWASP Authentication / Password S
   for the mail server: they queue the email (`EmailQueue`, a bounded in-memory channel read by a `BackgroundService`
   that sends through the host's `IEmailSender`, one at a time), so the response time doesn't reveal the account either
   (F6b.6a, R-105, ASVS 6.3.8). A queued email is lost if the process stops; a failed send is logged without the address
-  or the body. A full queue never makes the request wait (that would reveal the account again): the email is dropped
+  or the body, and so is one that takes longer than a minute (its token is cancelled and the queue goes on, also when the
+  sender ignores the token). A full queue never makes the request wait (that would reveal the account again): the email is dropped
   and logged (D-055 (1)). Send new emails the same way, never by awaiting `IEmailSender` in a handler.
   **The email is typed** (D-111 (3)): the queue carries an `AccountEmail` (kind, address, subject, HTML, and the link or
   the code on its own) and calls `IEmailSender.SendAsync(AccountEmail, CancellationToken)`, whose default body falls back
@@ -150,6 +151,27 @@ over, plus the provider's own. Design sources: OWASP Authentication / Password S
 - **Audit, don't print secrets.** Security events go through `SecurityAuditLogger` (`SECURITY` prefix), naming the
   account by its id: no email address, not even masked (Y-35, CodeQL `cs/exposure-of-sensitive-information`, F6b.6d).
   Never log passwords, codes, raw tokens or full JWTs.
+- **A lost save is never a success.** The user store saves the account with its concurrency stamp, so a `UserManager`
+  write that overlaps another request's returns `ConcurrencyFailure` and changes nothing: check every `IdentityResult`
+  before the audit event, the revocation and the answer (409, `Conflict<MessageResponse>`; `LostUserSaveTests`).
+  `/logout-all` is the exception: it revokes and audits whatever became of the stamp, since a user validator that refuses
+  the account would otherwise keep its refresh tokens alive for good, and answers 409 without a new stamp, because the
+  provider's cookie then stays signed in.
+  `LostWriteRepeatingUsers` (the registered `UserManager`) repeats a write that is right whatever the other request
+  changed, each time on the account read in a new scope, at most five times: the new security stamp and a wrong guess's
+  count toward lockout (`SignInManager`'s own counting too, so guesses that overlap get no more tries), and a role given
+  to an account (the User role of one just created above all: nobody gives it later). After a repeat that succeeds it reloads the caller's
+  account in the caller's own context, so a token made from it works and it can be saved again; what the caller changed on
+  it without saving is gone. A lost role save leaves neither the
+  role nor the user tracked (`HashedRecoveryCodesUserStore`), so the same context can save the invitation. Its `FindByEmailAsync`
+  finds no account for an address with a NUL, which PostgreSQL refuses in a parameter. `/2fa/enable` saves
+  the recovery codes before it turns 2FA on, `/2fa/disable` turns it off and replaces the key in one save, so neither
+  stops halfway. Ignored on purpose: a lost reset of the failed-access count (it stays, the stricter side).
+  The seed creates the administrator and gives the role in one transaction, so a failure leaves no account that the next
+  start would skip; an account that already has `AdminEmail` never gets the role (anyone may have registered it).
+- **What follows a saved change isn't cancelled:** `RevokeSessionsAsync` and the permission cache's eviction after it take
+  no request token, so a client that leaves after a password, two-factor, role or "sign out everywhere" save doesn't keep
+  the old sessions alive (`AbortedRequestTests`).
 - **Password change and "sign out everywhere"** revoke every token and authorization of the user and renew the security
   stamp; the cookie's stamp is checked on every use (`ValidationInterval = 0`), so the provider session ends at once.
   Issued access tokens stay valid until they expire. A wrong current password counts toward lockout and a locked
@@ -198,7 +220,7 @@ over, plus the provider's own. Design sources: OWASP Authentication / Password S
   (`ICurrentUser`, none outside a request), like a role change does (S-5).
   `CreateAccountAsync` (D-111 (2)) opens the same passwordless, unconfirmed account without an invitation row or an email,
   through the same private `FindOrCreateAsync` (one race handling), and returns an existing account's id unchanged. It adds
-  `invitation.invalid_display_name` (registration's limit, `ApplicationUser.MaxDisplayNameLength`) and the audit event
+  `invitation.invalid_display_name` (registration's limit, `ApplicationUser.MaxDisplayNameLength`, and no NUL) and the audit event
   `account_created`, only for the call that added the account; `InviteAsync` writes `invitation_created` alone. To the
   anonymous endpoints the account is an invited one: S-1 and S-2 above hold by "no password and unconfirmed", never by an
   invitation row, so don't make those checks look for one (`AccountCreationTests`).

@@ -144,6 +144,34 @@ public sealed class SessionSignInTests(SignInHardeningTests.Fixture fixture) : I
         Assert.Equal("account.antiforgery_invalid", (await ProblemAsync(response)).Code);
     }
 
+    [Fact]
+    public async Task A_code_without_the_antiforgery_header_is_refused_and_signs_nobody_in()
+    {
+        var user = await _host.CreateUserAsync("session-csrf-2fa@novacore.test", Password);
+        string key;
+        await using (var scope = _host.Services.CreateAsyncScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var stored = (await users.FindByIdAsync(user.Id.ToString()))!;
+            await users.ResetAuthenticatorKeyAsync(stored);
+            await users.SetTwoFactorEnabledAsync(stored, enabled: true);
+            key = (await users.GetAuthenticatorKeyAsync(stored))!;
+        }
+        using var browser = new OidcFlow(_host);
+        await SignInAsync(browser, user.Email!, Password);
+        var code = AuthenticatorCode.For(key);
+
+        // The cookies alone, as a form on another site would send them.
+        var response = await browser.Browser.PostAsJsonAsync(new Uri(TwoFactor, UriKind.Relative), new { code }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("account.antiforgery_invalid", (await ProblemAsync(response)).Code);
+        Assert.StartsWith(IdentityServerTestHost.Authority + "/account/login", await AuthorizeAsync(browser), StringComparison.Ordinal);
+        // The refused post didn't use the code up: with the header it signs in.
+        var withHeader = await PostAsync(browser, TwoFactor, new { code });
+        Assert.Equal(HttpStatusCode.OK, withHeader.StatusCode);
+    }
+
     [Theory]
     [InlineData("https://evil.example/connect/authorize")]
     [InlineData("//evil.example/connect/authorize")]

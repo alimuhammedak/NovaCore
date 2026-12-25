@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -37,7 +38,10 @@ internal sealed partial class IdentityServerSeeder(
         await using var scope = serviceProvider.CreateAsyncScope();
 
         await SeedRolesAsync(scope.ServiceProvider.GetRequiredService<RoleManager<ApplicationRole>>());
-        await SeedAdministratorAsync(scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>());
+        await SeedAdministratorAsync(
+            scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>(),
+            scope.ServiceProvider.GetRequiredService<IdentityServerDbContext>(),
+            cancellationToken);
 
         var applications = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
 
@@ -157,7 +161,8 @@ internal sealed partial class IdentityServerSeeder(
                 await roles.AddClaimAsync(role, new Claim(NovaClaims.Permission, permission));
     }
 
-    private async Task SeedAdministratorAsync(UserManager<ApplicationUser> users)
+    private async Task SeedAdministratorAsync(
+        UserManager<ApplicationUser> users, IdentityServerDbContext store, CancellationToken cancellationToken)
     {
         var seed = options.Value.Seed;
         if (string.IsNullOrWhiteSpace(seed.AdminEmail) || string.IsNullOrWhiteSpace(seed.AdminPassword))
@@ -166,8 +171,34 @@ internal sealed partial class IdentityServerSeeder(
             return;
         }
 
+        // An account that already has the address stays as it is, without the role: anyone may have registered it.
         if (await users.FindByEmailAsync(seed.AdminEmail) is not null)
             return;
+
+        // A transaction of our own runs inside the execution strategy, as EF Core requires.
+        var strategy = store.Database.CreateExecutionStrategy();
+        var created = await strategy.ExecuteAsync(() => CreateAdministratorAsync(users, store, seed, cancellationToken));
+        if (created.Succeeded)
+        {
+            LogAdministratorCreated(seed.AdminEmail);
+            return;
+        }
+
+        // What the rolled-back attempt left tracked must not go into the clients' saves, which use this context too.
+        store.ChangeTracker.Clear();
+        LogAdministratorNotCreated(string.Join(", ", created.Errors.Select(error => error.Description)));
+    }
+
+    // The account and its role commit together: an account left without the role would stay without it, since the next
+    // start finds the address in use.
+    private async Task<IdentityResult> CreateAdministratorAsync(
+        UserManager<ApplicationUser> users, IdentityServerDbContext store, IdentitySeedOptions seed, CancellationToken cancellationToken)
+    {
+        // The strategy may repeat this after a failure that left the first attempt's rows tracked.
+        store.ChangeTracker.Clear();
+
+        // Disposed without a commit, it rolls back.
+        await using var transaction = await store.Database.BeginTransactionAsync(cancellationToken);
 
         var administrator = new ApplicationUser
         {
@@ -178,15 +209,12 @@ internal sealed partial class IdentityServerSeeder(
             CreatedAtUtc = timeProvider.GetUtcNow()
         };
 
-        var created = await users.CreateAsync(administrator, seed.AdminPassword);
-        if (!created.Succeeded)
-        {
-            LogAdministratorNotCreated(string.Join(", ", created.Errors.Select(error => error.Description)));
-            return;
-        }
-
-        await users.AddToRoleAsync(administrator, IdentityRoles.Administrator);
-        LogAdministratorCreated(seed.AdminEmail);
+        var created = await users.CreateAsync(administrator, seed.AdminPassword!);
+        if (created.Succeeded)
+            created = await users.AddToRoleAsync(administrator, IdentityRoles.Administrator);
+        if (created.Succeeded)
+            await transaction.CommitAsync(cancellationToken);
+        return created;
     }
 
     private static OpenIddictApplicationDescriptor Describe(IdentityClientOptions client)

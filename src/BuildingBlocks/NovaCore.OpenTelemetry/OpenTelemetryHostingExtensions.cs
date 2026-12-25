@@ -19,8 +19,9 @@ public static class OpenTelemetryHostingExtensions
     /// </summary>
     /// <remarks>
     /// The resource's <c>service.name</c> is <see cref="IHostEnvironment.ApplicationName"/>. This overload reports no
-    /// <c>service.version</c> (one in <c>OTEL_RESOURCE_ATTRIBUTES</c> still applies): the overload taking the application's
-    /// assembly reports that assembly's version.
+    /// <c>service.version</c>: the overload taking the application's assembly reports that assembly's version. OpenTelemetry's
+    /// standard environment variables win over both: <c>OTEL_SERVICE_NAME</c> for the name, <c>OTEL_RESOURCE_ATTRIBUTES</c>
+    /// for any attribute.
     /// </remarks>
     public static IHostApplicationBuilder AddCoreObservability(this IHostApplicationBuilder builder) =>
         builder.AddObservability(serviceVersion: null);
@@ -28,7 +29,8 @@ public static class OpenTelemetryHostingExtensions
     /// <summary>
     /// Adds OpenTelemetry like <see cref="AddCoreObservability(IHostApplicationBuilder)"/>, with the application's version
     /// as the resource's <c>service.version</c>: the informational version of <paramref name="applicationAssembly"/>
-    /// (the product version, with the source revision), else its assembly version.
+    /// (the product version, with the source revision), else its assembly version. A <c>service.version</c> in
+    /// <c>OTEL_RESOURCE_ATTRIBUTES</c> wins over it.
     /// </summary>
     /// <param name="builder">The host's builder.</param>
     /// <param name="applicationAssembly">The application's own assembly, e.g. <c>typeof(Program).Assembly</c> in the host.</param>
@@ -46,9 +48,11 @@ public static class OpenTelemetryHostingExtensions
         var otel = builder.Services.AddOpenTelemetry();
 
         // The add-on's own version is no application's: without the application's assembly the resource carries none.
-        otel.ConfigureResource(resource => resource.AddService(
-            serviceName: builder.Environment.ApplicationName,
-            serviceVersion: serviceVersion));
+        // The default resource reads OTEL_SERVICE_NAME and OTEL_RESOURCE_ATTRIBUTES before this, and the last one to set an
+        // attribute wins, so they are read again after it: the deployment has the last word.
+        otel.ConfigureResource(resource => resource
+            .AddService(serviceName: builder.Environment.ApplicationName, serviceVersion: serviceVersion)
+            .AddEnvironmentVariableDetector());
 
         // Logs travel with the traces and metrics, as in Aspire's ServiceDefaults. A record keeps its rendered message
         // and its scopes (the request's, among others), which the OTLP record would otherwise drop.

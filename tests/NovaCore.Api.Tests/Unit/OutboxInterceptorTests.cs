@@ -143,6 +143,69 @@ public sealed class OutboxInterceptorTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task The_event_of_an_entity_given_up_after_a_failed_save_is_not_written_by_a_later_save(bool anotherRaises)
+    {
+        await using var services = await CreateServicesAsync<ShopDbContext>();
+        var orderId = Guid.CreateVersion7();
+        var firstEventId = Guid.CreateVersion7();
+        await SaveAsync<ShopDbContext>(services, new Order(orderId, firstEventId));
+        await using var scope = services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<ShopDbContext>();
+        var refused = new Order(orderId, Guid.CreateVersion7());
+        context.Add(refused);
+        await Assert.ThrowsAsync<DbUpdateException>(() => SaveChangesAsync(context, synchronous: false));
+
+        // The caller drops the entity the database refused and saves something else.
+        context.Entry(refused).State = EntityState.Detached;
+        var otherEventId = Guid.CreateVersion7();
+        var other = new Order(Guid.CreateVersion7(), otherEventId);
+        if (!anotherRaises)
+            other.ClearDomainEvents();
+        context.Add(other);
+        await SaveChangesAsync(context, synchronous: false);
+
+        Assert.Equal([orderId, other.Id], await OrderIdsAsync(services));
+        Assert.Equal(
+            anotherRaises ? [firstEventId, otherEventId] : [firstEventId],
+            (await OutboxAsync(services)).Select(message => message.EventId));
+    }
+
+    // The first save clears the entity's events, so only the rows still tracked as added hold them for the second one.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_save_that_accepts_no_changes_is_repeated_with_its_events_after_a_rollback(bool synchronous)
+    {
+        await using var services = await CreateServicesAsync<ShopDbContext>();
+        await using var scope = services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<ShopDbContext>();
+        var eventId = Guid.CreateVersion7();
+        var order = new Order(Guid.CreateVersion7(), eventId);
+        context.Add(order);
+
+        await using (var transaction = await context.Database.BeginTransactionAsync(TestContext.Current.CancellationToken))
+        {
+            await SaveWithoutAcceptingAsync(context, synchronous);
+            await transaction.RollbackAsync(TestContext.Current.CancellationToken);
+        }
+
+        Assert.Empty(await OutboxAsync(services));
+        await using (var transaction = await context.Database.BeginTransactionAsync(TestContext.Current.CancellationToken))
+        {
+            await SaveWithoutAcceptingAsync(context, synchronous);
+            await transaction.CommitAsync(TestContext.Current.CancellationToken);
+        }
+
+        context.ChangeTracker.AcceptAllChanges();
+        await SaveChangesAsync(context, synchronous);
+
+        Assert.Equal([order.Id], await OrderIdsAsync(services));
+        Assert.Equal(eventId, Assert.Single(await OutboxAsync(services)).EventId);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task An_entity_saved_by_a_new_context_after_a_failed_save_keeps_its_events(bool synchronous)
     {
         await using var services = await CreateServicesAsync<ShopDbContext>();
@@ -248,6 +311,13 @@ public sealed class OutboxInterceptorTests : IDisposable
         context.SaveChanges();
         return Task.CompletedTask;
     }
+
+    private static Task<int> SaveWithoutAcceptingAsync(DbContext context, bool synchronous) =>
+        synchronous
+            ? Task.FromResult(SaveWithoutAccepting(context))
+            : context.SaveChangesAsync(acceptAllChangesOnSuccess: false, TestContext.Current.CancellationToken);
+
+    private static int SaveWithoutAccepting(DbContext context) => context.SaveChanges(acceptAllChangesOnSuccess: false);
 
     private static async Task DeleteOrderAsync(IServiceProvider services, Guid orderId)
     {

@@ -45,6 +45,7 @@ public static class GetPayments
 
         var items = await query
             .OrderByDescending(p => p.CreatedAtUtc)
+            .ThenByDescending(p => p.Id)
             .Skip(pagination.Skip)
             .Take(pagination.PageSize)
             .ProjectToDto()

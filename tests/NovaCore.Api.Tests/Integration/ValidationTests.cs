@@ -27,6 +27,11 @@ public class ValidationTests(NovaCoreApiFactory factory) : IClassFixture<NovaCor
         { "POST", "/api/v1/products", Json(new { name = "Widget", price = 0.001m, stock = 1 }), ["Price"] },
         { "POST", "/api/v1/products", Json(new { name = "Widget", price = 10.005m, stock = 1 }), ["Price"] },
         { "PUT", $"/api/v1/products/{SomeId}", Json(new { name = "Widget", price = 10_000_000_000_000_000m, stock = 1 }), ["Price"] },
+        // PostgreSQL can't store a NUL in a text column (QueryScenarios and SignInScenarios have the inputs that aren't validated).
+        { "POST", "/api/v1/products", Json(new { name = "a\0b", description = "a\0b", price = 1, stock = 1 }), ["Description", "Name"] },
+        { "PUT", $"/api/v1/products/{SomeId}", Json(new { name = "a\0b", description = "a\0b", price = 1, stock = 1 }), ["Description", "Name"] },
+        { "POST", "/api/v1/auth/register", Json(new { email = "nul@novacore.test", password = "a long passphrase for tests", displayName = "a\0b" }), ["DisplayName"] },
+        { "POST", $"/api/v1/admin/users/{SomeId}/roles", Json(new { role = "a\0b" }), ["Role"] },
         { "POST", "/api/v1/payments", Json(new { productId = Guid.Empty, quantity = 1 }), ["ProductId"] },
         { "POST", "/api/v1/payments", Json(new { productId = SomeId, quantity = 0 }), ["Quantity"] },
         { "POST", "/api/v1/auth/register", Json(new { email = "not-an-email", password = "too-short", displayName = new string('x', 129) }), ["DisplayName", "Email", "Password"] },

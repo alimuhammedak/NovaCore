@@ -44,6 +44,9 @@ public abstract class TenancyFixture : IAsyncLifetime
 
     private CoreWebTestHost? _host;
 
+    /// <summary>Lets a test change the tenancy store between another call's read and its save.</summary>
+    public TenancyStoreRace StoreRace { get; } = new();
+
     internal TestDatabase Database { get; private set; } = new("a database", null, "not initialized");
 
     /// <summary>The host; skips the calling test without Docker, as every use of the fixture does.</summary>
@@ -76,7 +79,7 @@ public abstract class TenancyFixture : IAsyncLifetime
             builder.AddCorePersistence();
             builder.Services.AddModuleDatabase((_, options) => UseDatabase(options, connectionString));
             builder.Services.AddModuleDbContext<NotesDbContext>(NotesDbContext.Schema, (_, _) => { });
-            builder.Services.AddModuleDbContext<MultiTenancyDbContext>(MultiTenancyDbContext.Schema, (_, _) => { });
+            builder.Services.AddModuleDbContext<MultiTenancyDbContext>(MultiTenancyDbContext.Schema, (_, options) => options.AddInterceptors(StoreRace));
             builder.Services.AddSingleton<NoteHandlings>();
             builder.Services.AddScoped<IDomainEventHandler<NoteAdded>, ReadTheTenantsNotes>();
         });
@@ -224,6 +227,8 @@ public sealed class NotesDbContext(DbContextOptions<NotesDbContext> options) : D
 
     public DbSet<Reminder> Reminders => Set<Reminder>();
 
+    public DbSet<Checklist> Checklists => Set<Checklist>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schema);
@@ -241,6 +246,23 @@ public sealed class NotesDbContext(DbContextOptions<NotesDbContext> options) : D
             reminder.Ignore(r => r.DomainEvents);
             reminder.HasOne<Note>().WithMany().HasForeignKey(r => r.NoteId);
         });
+        modelBuilder.Entity<Checklist>(checklist =>
+        {
+            checklist.ToTable("checklists");
+            checklist.Ignore(c => c.DomainEvents);
+            checklist.OwnsOne(c => c.Place, place => place.OwnsOne(p => p.Room));
+            checklist.OwnsMany(c => c.Items, item =>
+            {
+                item.ToTable("checklist_items");
+                item.HasKey(i => i.Id);
+                item.OwnsMany(i => i.Steps, step =>
+                {
+                    step.ToTable("checklist_steps");
+                    step.HasKey(s => s.Id);
+                });
+            });
+        });
+        modelBuilder.Entity<TravelChecklist>().OwnsOne(c => c.Route);
     }
 }
 
@@ -291,6 +313,63 @@ public sealed class Note : Entity<Guid>, ITenantEntity
         note.Raise(new NoteAdded(text));
         return note;
     }
+}
+
+/// <summary>
+/// A checklist of one tenant with owned entities of every shape: one in its own table's row and one inside that, and a
+/// collection in a table of its own with another inside each item.
+/// </summary>
+public class Checklist() : Entity<Guid>(Guid.CreateVersion7()), ITenantEntity
+{
+    public Guid TenantId { get; set; }
+
+    public ChecklistPlace? Place { get; set; }
+
+    public IList<ChecklistItem> Items { get; } = [];
+}
+
+/// <summary>A derived checklist: it owns one entity itself and the others through its base type.</summary>
+public sealed class TravelChecklist : Checklist
+{
+    public ChecklistRoute? Route { get; set; }
+}
+
+/// <summary>Where a <see cref="Checklist"/> is worked through.</summary>
+public sealed class ChecklistPlace
+{
+    public required string City { get; set; }
+
+    public ChecklistRoom? Room { get; set; }
+}
+
+/// <summary>The room of a <see cref="ChecklistPlace"/>.</summary>
+public sealed class ChecklistRoom
+{
+    public required string Name { get; set; }
+}
+
+/// <summary>The route of a <see cref="TravelChecklist"/>.</summary>
+public sealed class ChecklistRoute
+{
+    public required string Name { get; set; }
+}
+
+/// <summary>An item of a <see cref="Checklist"/>.</summary>
+public sealed class ChecklistItem
+{
+    public int Id { get; private set; }
+
+    public required string Text { get; set; }
+
+    public IList<ChecklistStep> Steps { get; } = [];
+}
+
+/// <summary>A step of a <see cref="ChecklistItem"/>.</summary>
+public sealed class ChecklistStep
+{
+    public int Id { get; private set; }
+
+    public required string Text { get; set; }
 }
 
 /// <summary>A note was added; its handler runs in the outbox dispatcher.</summary>

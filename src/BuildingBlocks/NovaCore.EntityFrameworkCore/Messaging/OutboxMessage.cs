@@ -42,6 +42,8 @@ internal sealed class OutboxMessage
     /// <summary>The failed deliveries so far. At <see cref="OutboxDispatcher.MaxAttempts"/> the message is no longer tried.</summary>
     public int Attempts { get; init; }
 
-    /// <summary>The last failure: the exception's type and message.</summary>
+    /// <summary>
+    /// The last failure: the exception's type and message, cut to <see cref="OutboxDispatcher.MaxErrorLength"/>, without NULs.
+    /// </summary>
     public string? Error { get; init; }
 }

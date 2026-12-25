@@ -60,6 +60,7 @@ public class ModuleRegistrationTests(NovaCoreApiFactory factory) : IClassFixture
             "DELETE /api/v1/products/{id:guid}",
             "POST /api/v1/payments/",
             "GET /api/v1/payments/",
+            "GET /api/v1/payments/{id:guid}",
         ];
 
         var endpoints = _factory.Services.GetRequiredService<EndpointDataSource>().Endpoints

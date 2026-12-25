@@ -13,6 +13,7 @@ using Microsoft.Extensions.Time.Testing;
 using NovaCore.Abstractions.Entities;
 using NovaCore.Abstractions.Messaging;
 using NovaCore.Abstractions.MultiTenancy;
+using NovaCore.Api.Tests.IdentityServer;
 using NovaCore.EntityFrameworkCore.Messaging;
 using NovaCore.EntityFrameworkCore.Persistence;
 using Xunit;
@@ -131,6 +132,21 @@ public sealed class OutboxDispatcherTests : IAsyncDisposable
         Assert.Null(message.ProcessedOnUtc);
         Assert.Contains(AlwaysFailsHandler.Failure, message.Error, StringComparison.Ordinal);
         Assert.Equal(10, _log.Calls.Count(call => call.EventId == poisoned));
+    }
+
+    // Why a NUL must go is PostgreSQL's rule (OutboxScenarios); SQLite shows the text that is stored.
+    [Fact]
+    public async Task A_failure_text_is_stored_without_its_NULs()
+    {
+        using var host = await CreateHostAsync(services =>
+            services.AddScoped<IDomainEventHandler<OrderPlaced>, NulFailureHandler>());
+        var placed = await SaveOrderAsync(host);
+
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        await WaitUntilAsync(async () => (await MessageAsync(placed)).Attempts == 1);
+        await host.StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal("System.InvalidOperationException: before after", (await MessageAsync(placed)).Error);
     }
 
     // The rows below are aged by their timestamps, not by advancing the clock: FakeTimeProvider fires a periodic timer
@@ -299,6 +315,78 @@ public sealed class OutboxDispatcherTests : IAsyncDisposable
         Assert.True(failOnce.Failed);
         Assert.Equal([(nameof(RecordingHandler), placed)], _log.Calls);
         Assert.Equal([typeof(RecordingHandler).FullName!], await ConsumersAsync(placed));
+    }
+
+    // Deleting the expired messages is housekeeping: while it fails, the events still go out on every tick.
+    [Fact]
+    public async Task A_failing_cleanup_does_not_delay_the_next_event()
+    {
+        var cleanup = new CleanupFailure { Fails = true };
+        using var log = new LogCapture();
+        using var host = await CreateHostAsync(
+            services => services
+                .AddScoped<IDomainEventHandler<OrderPlaced>, RecordingHandler>()
+                .AddLogging(logging => logging.AddProvider(log)),
+            sqlite: null,
+            cleanup);
+        var expired = await AddProcessedMessageAsync(_clock.GetUtcNow() - Retention - TimeSpan.FromMinutes(1), "ExpiredHandler");
+
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        await WaitUntilAsync(() => Task.FromResult(cleanup.Failures == 1));
+        var placed = await SaveOrderAsync(host);
+        _clock.Advance(TimeSpan.FromSeconds(5));
+        await WaitUntilAsync(async () => (await MessageAsync(placed)).ProcessedOnUtc is not null);
+        await WaitUntilAsync(() => Task.FromResult(cleanup.Failures == 2));
+
+        // The next pass tries it again.
+        Assert.True(await MessageExistsAsync(expired));
+        cleanup.Fails = false;
+        _clock.Advance(TimeSpan.FromSeconds(5));
+        await WaitUntilAsync(async () => !await MessageExistsAsync(expired));
+        await host.StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, log.Messages.Count(message =>
+            message.StartsWith("Deleting the expired messages of the ShopDbContext outbox failed.", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task A_context_whose_pass_fails_backs_off_until_a_pass_succeeds()
+    {
+        // No messages: each pass is one read of each outbox. The shop's is read first, so once the stock's read shows up,
+        // the shop's part of that pass is over.
+        var shop = new PassProbe(_clock) { Fails = true };
+        var stock = new PassProbe(_clock);
+        using var host = await CreateHostAsync(
+            services => services.AddModuleDbContext<StockDbContext>("stock", (_, options) => options.AddInterceptors(stock)),
+            sqlite: null,
+            shop);
+        var ticks = 0;
+        async Task RunPassesUntilAsync(int second)
+        {
+            for (; ticks < second / 5; ticks++)
+            {
+                _clock.Advance(TimeSpan.FromSeconds(5));
+                await WaitUntilAsync(() => Task.FromResult(stock.Seconds.Count == ticks + 2));
+            }
+        }
+
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        await WaitUntilAsync(() => Task.FromResult(stock.Seconds.Count == 1));
+        await RunPassesUntilAsync(second: 190);
+        shop.Fails = false;
+        await RunPassesUntilAsync(second: 260);
+        shop.Fails = true;
+        await RunPassesUntilAsync(second: 295);
+        await host.StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            [
+                0, 10, 30, 70, 130, 190,   // waits of 10, 20 and 40 seconds, then a minute each
+                250, 255, 260,             // the first success brings the normal interval back
+                265, 275, 295              // a later failure starts over
+            ],
+            shop.Seconds);
+        Assert.Equal(Enumerable.Range(0, 60).Select(tick => tick * 5), stock.Seconds);
     }
 
     [Fact]
@@ -495,6 +583,63 @@ public sealed class OutboxDispatcherTests : IAsyncDisposable
         }
     }
 
+    // A second module context over the same database: it reads the same outbox table.
+    private sealed class StockDbContext(DbContextOptions<StockDbContext> options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.AddOutbox();
+    }
+
+    // Records when a context's outbox was read, in seconds since the test began, and plays its database's outage.
+    private sealed class PassProbe(TimeProvider clock) : DbCommandInterceptor
+    {
+        private readonly DateTimeOffset _start = clock.GetUtcNow();
+        private volatile bool _fails;
+
+        public bool Fails
+        {
+            get => _fails;
+            set => _fails = value;
+        }
+
+        public ConcurrentQueue<int> Seconds { get; } = new();
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            Seconds.Enqueue((int)(clock.GetUtcNow() - _start).TotalSeconds);
+            return Fails
+                ? throw new InvalidOperationException("The database is unreachable.")
+                : base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
+    }
+
+    // Fails the statements that delete outbox messages while the rest of the database works.
+    private sealed class CleanupFailure : DbCommandInterceptor
+    {
+        private volatile bool _fails;
+        private int _failures;
+
+        public bool Fails
+        {
+            get => _fails;
+            set => _fails = value;
+        }
+
+        public int Failures => Volatile.Read(ref _failures);
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (!Fails || !command.CommandText.StartsWith("DELETE FROM", StringComparison.Ordinal))
+                return base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
+
+            Interlocked.Increment(ref _failures);
+            throw new InvalidOperationException("The delete timed out.");
+        }
+    }
+
     // Every handler call, in order, across hosts.
     private sealed class HandlerLog
     {
@@ -546,6 +691,12 @@ public sealed class OutboxDispatcherTests : IAsyncDisposable
             log.Record(nameof(AlwaysFailsHandler), domainEvent.EventId);
             throw new InvalidOperationException(Failure);
         }
+    }
+
+    private sealed class NulFailureHandler : IDomainEventHandler<OrderPlaced>
+    {
+        public Task HandleAsync(OrderPlaced domainEvent, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("before\0 after");
     }
 
     // A closed generic handler's full name carries its type argument's assembly-qualified name, version included.

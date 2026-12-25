@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Reflection;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -85,9 +86,39 @@ public class ObservabilityTests
         Assert.False(resource.ContainsKey("service.version"));
     }
 
-    private static Dictionary<string, object> ResourceOf(Action<HostApplicationBuilder> addObservability)
+    // The deployment names the service without a code change, as OpenTelemetry specifies. OpenTelemetry reads the variables
+    // through the host's configuration, so the test sets them there: the process's own are shared with the parallel tests.
+    [Fact]
+    public void The_standard_environment_variables_win_over_the_codes_service_name_and_version()
+    {
+        var resource = ResourceOf(
+            builder => builder.AddCoreObservability(typeof(HostApplicationBuilder).Assembly),
+            new(StringComparer.Ordinal)
+            {
+                ["OTEL_SERVICE_NAME"] = "a-deployment",
+                ["OTEL_RESOURCE_ATTRIBUTES"] = "service.version=1.2.3-deployed,deployment.environment.name=staging"
+            });
+
+        Assert.Equal("a-deployment", resource["service.name"]);
+        Assert.Equal("1.2.3-deployed", resource["service.version"]);
+        Assert.Equal("staging", resource["deployment.environment.name"]);
+    }
+
+    [Fact]
+    public void A_service_name_in_the_resource_attributes_wins_too()
+    {
+        var resource = ResourceOf(
+            builder => builder.AddCoreObservability(),
+            new(StringComparer.Ordinal) { ["OTEL_RESOURCE_ATTRIBUTES"] = "service.name=a-deployment" });
+
+        Assert.Equal("a-deployment", resource["service.name"]);
+    }
+
+    private static Dictionary<string, object> ResourceOf(
+        Action<HostApplicationBuilder> addObservability, Dictionary<string, string?>? environment = null)
     {
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { ApplicationName = "an-application" });
+        builder.Configuration.AddInMemoryCollection(environment ?? []);
         addObservability(builder);
         using var host = builder.Build();
 

@@ -20,8 +20,8 @@ namespace NovaCore.EntityFrameworkCore.MultiTenancy;
 /// <item>A dependent goes before its principal (Microsoft: "deleting dependents before a principal"), so a relationship
 /// between tenant entities needs no cascade in the database. A row of another type that points at a tenant row blocks the
 /// deletion unless its foreign key cascades.</item>
-/// <item>A tenant entity mapped to more than one table (TPT) is out of reach of a bulk delete, which acts on one table:
-/// the deletion fails.</item>
+/// <item>A tenant entity mapped to more than one table (TPT, TPC) is out of reach of a bulk delete, which acts on one
+/// table: the deletion fails.</item>
 /// </list>
 /// </remarks>
 public sealed class TenantData
@@ -94,13 +94,8 @@ public sealed class TenantData
     // The module's own filters (archived rows, say) are turned off by their names, the tenant filter stays on.
     private static Task<int> DeleteRowsOfAsync(IEntityType entityType, DbContext context, CancellationToken cancellationToken)
     {
-        var moduleFilters = entityType.GetDeclaredQueryFilters()
-            .Select(filter => filter.Key)
-            .OfType<string>()
-            .Where(name => !string.Equals(name, TenantQueryFilter.Name, StringComparison.Ordinal))
-            .ToArray();
         return (Task<int>)DeleteRows.MakeGenericMethod(entityType.ClrType)
-            .Invoke(null, BindingFlags.DoNotWrapExceptions, binder: null, [context, moduleFilters, cancellationToken], culture: null)!;
+            .Invoke(null, BindingFlags.DoNotWrapExceptions, binder: null, [context, TenantQueryFilter.OthersOf(entityType), cancellationToken], culture: null)!;
     }
 
     // The tenant filter narrows the delete to the scope's tenant.
@@ -108,14 +103,16 @@ public sealed class TenantData
         where TEntity : class =>
         context.Set<TEntity>().IgnoreQueryFilters(moduleFilters).ExecuteDeleteAsync(cancellationToken);
 
-    // The root tenant entity types that have a table, each after every one that points at it: a type is deleted once its
-    // dependents are. Types that point at each other keep the model's order; the database then decides (a cascade).
+    // The root tenant entity types with a table in their hierarchy, each after every one that points at it: a type is
+    // deleted once its dependents are. An abstract TPC root has no table, only its derived types do: it stays in, so EF
+    // Core refuses its delete instead of the rows staying unnoticed. Types that point at each other keep the model's
+    // order; the database then decides (a cascade).
     private static List<IEntityType> InDeletionOrder(IModel model)
     {
         var types = model.GetEntityTypes()
             .Where(type => type.BaseType is null
                            && typeof(ITenantEntity).IsAssignableFrom(type.ClrType)
-                           && type.GetTableName() is not null)
+                           && type.GetDerivedTypesInclusive().Any(mapped => mapped.GetTableName() is not null))
             .ToList();
         var principalsOf = types.ToDictionary(
             type => type,

@@ -113,16 +113,37 @@ public sealed class TenantDirectory
 
         var membership = await store.Memberships.FindAsync([tenantId, subject], cancellationToken).ConfigureAwait(false);
         if (membership is null)
-            store.Memberships.Add(new TenantMembership { TenantId = tenantId, Subject = subject, Roles = [.. roles] });
-        else
+        {
+            var added = store.Memberships.Add(new TenantMembership { TenantId = tenantId, Subject = subject, Roles = [.. roles] });
+            try
+            {
+                await store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (DbUpdateException)
+            {
+                // A concurrent call may have added the member after the read above: then this one sets the member's roles.
+                added.State = EntityState.Detached;
+                membership = await store.Memberships.FindAsync([tenantId, subject], cancellationToken).ConfigureAwait(false);
+                if (membership is null)
+                    throw;
+            }
+        }
+
+        if (membership is not null)
+        {
             membership.Roles = [.. roles];
-        await store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await store.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
 
         await cache.RemovePermissionsAsync(subject, cancellationToken).ConfigureAwait(false);
         return Result.Success();
     }
 
-    /// <summary>Ends <paramref name="subject"/>'s membership of the tenant, effective on their next request.</summary>
+    /// <summary>
+    /// Ends <paramref name="subject"/>'s membership of the tenant, effective on their next request. A call that failed or
+    /// was cancelled may have ended it already: repeat it, and access that is still cached ends with it, also when the
+    /// answer is that there is no such member.
+    /// </summary>
     /// <param name="tenantId">The tenant.</param>
     /// <param name="subject">The member's subject.</param>
     /// <param name="cancellationToken">Cancels the save.</param>
@@ -135,17 +156,19 @@ public sealed class TenantDirectory
             .Where(membership => membership.TenantId == tenantId && membership.Subject == subject)
             .ExecuteDeleteAsync(cancellationToken)
             .ConfigureAwait(false);
-        if (removed == 0)
-            return Result.Failure(Error.NotFound(
-                "tenant.member_not_found", $"'{subject}' is not a member of tenant '{tenantId}'."));
 
+        // Also when no row was left to delete: a delete that committed without its answer arriving (a lost connection, a
+        // caller that left) finds none when it is repeated, and nothing below has run for it yet.
         // The bulk delete leaves a copy this scope tracks; a later AddMemberAsync would find it instead of the database.
         if (store.Memberships.Local.FirstOrDefault(membership =>
                 membership.TenantId == tenantId && string.Equals(membership.Subject, subject, StringComparison.Ordinal)) is { } tracked)
             store.Entry(tracked).State = EntityState.Detached;
 
         await cache.RemovePermissionsAsync(subject, cancellationToken).ConfigureAwait(false);
-        return Result.Success();
+        return removed > 0
+            ? Result.Success()
+            : Result.Failure(Error.NotFound(
+                "tenant.member_not_found", $"'{subject}' is not a member of tenant '{tenantId}'."));
     }
 
     /// <summary>
@@ -171,6 +194,25 @@ public sealed class TenantDirectory
             return Result.Failure<IReadOnlyList<TenantMember>>(NotFound(tenantId).Error);
 
         return Result.Success<IReadOnlyList<TenantMember>>(members);
+    }
+
+    /// <summary>
+    /// One member of a tenant with the roles held there, whatever the tenant's status: the answer of
+    /// <see cref="MembersAsync"/> about one person, without reading everyone. The caller checks that the request may see it.
+    /// </summary>
+    /// <param name="tenantId">The tenant.</param>
+    /// <param name="subject">The person's subject (the access token's <c>sub</c>).</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The member, or null when the person isn't a member of the tenant or there is no such tenant.</returns>
+    public async Task<TenantMember?> MemberAsync(Guid tenantId, string subject, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(subject);
+
+        return await store.Memberships
+            .Where(membership => membership.TenantId == tenantId && membership.Subject == subject)
+            .Select(membership => new TenantMember(membership.Subject, membership.Roles))
+            .SingleOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <summary>
@@ -262,17 +304,21 @@ public sealed class TenantDirectory
     /// when it is the time of the call minus the retention. NovaCore schedules no deletion; the product runs it. A tenant
     /// whose deletion failed half way is among them, so the next run finishes it.
     /// </summary>
-    /// <param name="cutoff">The latest closing time to include, exclusive.</param>
+    /// <param name="cutoff">The latest closing time to include, exclusive, in any offset.</param>
     /// <param name="cancellationToken">Cancels the query.</param>
     /// <returns>The tenants' ids.</returns>
-    public async Task<IReadOnlyList<Guid>> ClosedBeforeAsync(DateTimeOffset cutoff, CancellationToken cancellationToken) =>
-        await store.Tenants
+    public async Task<IReadOnlyList<Guid>> ClosedBeforeAsync(DateTimeOffset cutoff, CancellationToken cancellationToken)
+    {
+        // PostgreSQL's timestamp with time zone takes a value in UTC only.
+        var cutoffUtc = cutoff.ToUniversalTime();
+        return await store.Tenants
             .Where(tenant => (tenant.Status == TenantStatus.Closed || tenant.Status == TenantStatus.Deleting)
-                             && tenant.StatusChangedOnUtc < cutoff)
+                             && tenant.StatusChangedOnUtc < cutoffUtc)
             .OrderBy(tenant => tenant.StatusChangedOnUtc)
             .Select(tenant => tenant.Id)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
+    }
 
     /// <summary>
     /// Deletes a closed tenant: its rows in every module context and the outbox messages its scopes saved
