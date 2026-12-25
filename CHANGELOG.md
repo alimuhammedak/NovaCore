@@ -134,6 +134,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   account.
 - Identity provider: two instances that start together on an empty store both start. The one whose save lost to the
   other stopped with an exception; it now takes what the other stored (event 49, a warning).
+- Identity provider: the page that sets the password of an account registered twice saves the password and the
+  confirmation together. A failure between the two left a password with an unconfirmed address, and the link no longer
+  worked.
 
 ## [0.3.0] - 2026-12-24
 
