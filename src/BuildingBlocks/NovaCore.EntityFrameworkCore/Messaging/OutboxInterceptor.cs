@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using NovaCore.Abstractions.Entities;
+using NovaCore.Abstractions.Messaging;
 using NovaCore.EntityFrameworkCore.MultiTenancy;
 using NovaCore.EntityFrameworkCore.Persistence;
 
@@ -12,9 +13,8 @@ namespace NovaCore.EntityFrameworkCore.Messaging;
 
 /// <summary>
 /// Writes the domain events raised on a context's entities to its outbox (<see cref="OutboxModelBuilderExtensions.AddOutbox"/>)
-/// as part of the SaveChanges that saves the entities, and clears the entities' buffers once that save succeeds. EF Core
-/// runs this before it
-/// detects changes and saves, so the outbox rows share the save's transaction: the events are committed with the entity
+/// as part of the SaveChanges that saves the entities, and takes them out of the entities' buffers once that save succeeds
+/// (an event raised while it runs waits for the next save). EF Core runs this before it detects changes and saves, so the outbox rows share the save's transaction: the events are committed with the entity
 /// changes or not at all. <see cref="PersistenceExtensions.AddModuleDbContext{TContext}"/> adds it to every module context.
 /// If a context's entities raise events but its model has no outbox, the save fails rather than drop them. A row keeps the
 /// saving scope's tenant, which the handlers then run in, and the W3C trace context of the activity the save runs in (a
@@ -31,8 +31,8 @@ public sealed class OutboxInterceptor : SaveChangesInterceptor
     internal const int MaxTraceParentLength = 55;
 
     // The interceptor is one instance for every context (a singleton), so each saving context's raisers are kept here
-    // from SavingChanges to SavedChanges; an entry goes with its context.
-    private readonly ConditionalWeakTable<DbContext, List<Entity>> _saving = [];
+    // from SavingChanges to SavedChanges, each with the events this save writes; an entry goes with its context.
+    private readonly ConditionalWeakTable<DbContext, List<(Entity Entity, IReadOnlyCollection<IDomainEvent> Events)>> _saving = [];
 
     // The entity that raised each row's event, for as long as the row lives. Its buffer can't tell: a save that accepts no
     // changes (acceptAllChangesOnSuccess: false) clears it, and its rows are still to be written when the save is repeated.
@@ -83,8 +83,8 @@ public sealed class OutboxInterceptor : SaveChangesInterceptor
             return;
 
         _saving.Remove(context);
-        foreach (var entity in raisers)
-            entity.ClearDomainEvents();
+        foreach (var (entity, events) in raisers)
+            entity.RemoveDomainEvents(events);
     }
 
     private void WriteToOutbox(DbContext? context)
@@ -103,6 +103,8 @@ public sealed class OutboxInterceptor : SaveChangesInterceptor
             .Select(entry => entry.Entity)
             .OfType<Entity>()
             .Where(entity => entity.DomainEvents.Count > 0)
+            // A copy: DomainEvents shows the buffer itself, which another event may join before the save is done.
+            .Select(entity => (Entity: entity, Events: (IReadOnlyCollection<IDomainEvent>)[.. entity.DomainEvents]))
             .ToList();
         if (raisers.Count == 0)
             return;
@@ -124,9 +126,9 @@ public sealed class OutboxInterceptor : SaveChangesInterceptor
             .Select(entry => entry.Entity.EventId)
             .ToHashSet();
 
-        foreach (var entity in raisers)
+        foreach (var (entity, events) in raisers)
         {
-            foreach (var domainEvent in entity.DomainEvents.Where(domainEvent => !written.Contains(domainEvent.EventId)))
+            foreach (var domainEvent in events.Where(domainEvent => !written.Contains(domainEvent.EventId)))
             {
                 var eventType = domainEvent.GetType();
                 var message = new OutboxMessage

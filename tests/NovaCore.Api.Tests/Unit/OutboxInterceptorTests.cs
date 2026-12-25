@@ -251,6 +251,33 @@ public sealed class OutboxInterceptorTests : IDisposable
         Assert.Single(await OutboxAsync(services));
     }
 
+    // Something else of the save (another interceptor, a handler of the tracker's events) raises an event once the outbox
+    // rows are made: it isn't in this save, so it has to stay for the next one.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_event_raised_while_the_save_runs_is_written_by_the_next_save(bool synchronous)
+    {
+        await using var services = await CreateServicesAsync<ShopDbContext>();
+        await using var scope = services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<ShopDbContext>();
+        var (firstEventId, laterEventId) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+        var order = new Order(Guid.CreateVersion7(), firstEventId);
+        context.Add(order);
+        context.ChangeTracker.StateChanged += (_, change) =>
+        {
+            if (change is { OldState: EntityState.Added, Entry.Entity: Order saved })
+                saved.PlaceAgain(laterEventId);
+        };
+
+        await SaveChangesAsync(context, synchronous);
+        Assert.Equal(laterEventId, Assert.Single(order.DomainEvents).EventId);
+        await SaveChangesAsync(context, synchronous);
+
+        Assert.Empty(order.DomainEvents);
+        Assert.Equal([firstEventId, laterEventId], (await OutboxAsync(services)).Select(message => message.EventId));
+    }
+
     [Fact]
     public async Task Events_raised_in_a_context_without_an_outbox_fail_the_save()
     {
@@ -354,7 +381,9 @@ public sealed class OutboxInterceptorTests : IDisposable
         // EF Core's materialization ctor.
         private Order() { }
 
-        public Order(Guid id, Guid eventId) : base(id) => Raise(new OrderPlaced(id) { EventId = eventId });
+        public Order(Guid id, Guid eventId) : base(id) => PlaceAgain(eventId);
+
+        public void PlaceAgain(Guid eventId) => Raise(new OrderPlaced(Id) { EventId = eventId });
     }
 
     private sealed class ShopDbContext(DbContextOptions<ShopDbContext> options) : DbContext(options)

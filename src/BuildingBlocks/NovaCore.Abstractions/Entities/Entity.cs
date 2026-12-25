@@ -21,7 +21,18 @@ public abstract class Entity
     /// <param name="domainEvent">The event that happened.</param>
     protected void Raise(IDomainEvent domainEvent) => _domainEvents.Add(domainEvent);
 
-    /// <summary>Forgets the buffered events, typically once they have been written to the outbox.</summary>
+    /// <summary>
+    /// Forgets the given events, typically once a save has written them to the outbox; an event raised in the meantime
+    /// stays for the next save.
+    /// </summary>
+    /// <param name="domainEvents">The events to forget; one this entity doesn't hold is ignored.</param>
+    public void RemoveDomainEvents(IReadOnlyCollection<IDomainEvent> domainEvents)
+    {
+        ArgumentNullException.ThrowIfNull(domainEvents);
+        _domainEvents.RemoveAll(raised => domainEvents.Any(domainEvent => ReferenceEquals(domainEvent, raised)));
+    }
+
+    /// <summary>Forgets every buffered event, saved or not.</summary>
     public void ClearDomainEvents() => _domainEvents.Clear();
 }
 

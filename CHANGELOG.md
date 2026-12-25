@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   whatever its status, without reading everyone; null for somebody who isn't a member and for an unknown tenant. It checks
   no permission: the calling endpoint does.
 - Identity provider: the seeded roles' names are public constants, `IdentityRoles.Administrator` and `IdentityRoles.User`.
+- `Entity.RemoveDomainEvents(events)` forgets the given events and keeps the others.
 
 ### Changed
 
@@ -41,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Template: the generated .NET tool manifest is `.config/dotnet-tools.json` instead of `dotnet-tools.json` in the root.
   Dependabot finds the tools (`dotnet-ef`, `nuget-license`) only there; move the file in an existing project to get their
   updates. The `dotnet tool` commands stay the same.
+- OpenTelemetry packages 1.22.0 (`BMD.NovaCore.OpenTelemetry`).
 
 ### Fixed
 
@@ -118,6 +120,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `[Required]` value of another type (`char`, `Uri`) no longer gets a string's rules, which the validation doesn't apply.
 - Template: of two requests that complete the same todo at once, the later one is a 409 (`todo.already_completed`) instead
   of a second 204. `Todo.IsCompleted` is a concurrency token; no schema change.
+- Outbox: an event an entity raises while its save runs (from another interceptor, say) is no longer dropped. The save
+  took every event out of the entity, also one it had not written; that one is written by the next save now.
 
 ## [0.3.0] - 2026-12-24
 
