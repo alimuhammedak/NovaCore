@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   again, up to five times, so a provider cookie no longer survives it; still without a new stamp it answers 409 too.
 - Identity provider: wrong passwords and codes that overlap all count toward lockout. A count lost to a concurrent write
   of the account was dropped, so parallel guesses fit more than five tries before the account locked.
+- Outbox dispatcher: on PostgreSQL a handler's exception whose message held a NUL or half a surrogate pair (also one the
+  2000-character cut left) couldn't be recorded, so its message was tried forever and blocked every later one of the
+  module. The recorded text now drops NULs and replaces lone halves with U+FFFD.
 
 ## [0.3.0] - 2026-12-24
 

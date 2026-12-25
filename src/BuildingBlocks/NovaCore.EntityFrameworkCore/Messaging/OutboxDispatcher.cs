@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -184,9 +185,7 @@ internal sealed partial class OutboxDispatcher(
             // A record that failed to save must not ride along with the next one.
             outbox.ChangeTracker.Clear();
 
-            var error = $"{exception.GetType().FullName}: {exception.Message}";
-            if (error.Length > MaxErrorLength)
-                error = error[..MaxErrorLength];
+            var error = ErrorText(exception);
             await row.ExecuteUpdateAsync(set => set
                 .SetProperty(stored => stored.Attempts, stored => stored.Attempts + 1)
                 .SetProperty(stored => stored.Error, error), cancellationToken)
@@ -198,6 +197,17 @@ internal sealed partial class OutboxDispatcher(
             else
                 LogDeliveryAbandoned(message.EventId, message.Type, attempt, exception);
         }
+    }
+
+    // PostgreSQL refuses a NUL and text that isn't valid UTF-16 (half a surrogate pair, the cut's included). A refused
+    // failure would never be counted, and its message would stop every pass before the ones after it. The round trip turns
+    // each lone half into U+FFFD, one character for one.
+    private static string ErrorText(Exception exception)
+    {
+        var error = $"{exception.GetType().FullName}: {exception.Message}".Replace("\0", string.Empty, StringComparison.Ordinal);
+        if (error.Length > MaxErrorLength)
+            error = error[..MaxErrorLength];
+        return Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(error));
     }
 
     // The handlers' scope is not the bookkeeping context's: a handler's unsaved changes can't be saved with a record.

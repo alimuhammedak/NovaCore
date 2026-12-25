@@ -133,6 +133,21 @@ public sealed class OutboxDispatcherTests : IAsyncDisposable
         Assert.Equal(10, _log.Calls.Count(call => call.EventId == poisoned));
     }
 
+    // Why a NUL must go is PostgreSQL's rule (OutboxScenarios); SQLite shows the text that is stored.
+    [Fact]
+    public async Task A_failure_text_is_stored_without_its_NULs()
+    {
+        using var host = await CreateHostAsync(services =>
+            services.AddScoped<IDomainEventHandler<OrderPlaced>, NulFailureHandler>());
+        var placed = await SaveOrderAsync(host);
+
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        await WaitUntilAsync(async () => (await MessageAsync(placed)).Attempts == 1);
+        await host.StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal("System.InvalidOperationException: before after", (await MessageAsync(placed)).Error);
+    }
+
     // The rows below are aged by their timestamps, not by advancing the clock: FakeTimeProvider fires a periodic timer
     // once per period it advances over, and the dispatcher's 5-second timer would fire 120,000 times in 7 days.
     [Fact]
@@ -617,6 +632,12 @@ public sealed class OutboxDispatcherTests : IAsyncDisposable
             log.Record(nameof(AlwaysFailsHandler), domainEvent.EventId);
             throw new InvalidOperationException(Failure);
         }
+    }
+
+    private sealed class NulFailureHandler : IDomainEventHandler<OrderPlaced>
+    {
+        public Task HandleAsync(OrderPlaced domainEvent, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("before\0 after");
     }
 
     // A closed generic handler's full name carries its type argument's assembly-qualified name, version included.
