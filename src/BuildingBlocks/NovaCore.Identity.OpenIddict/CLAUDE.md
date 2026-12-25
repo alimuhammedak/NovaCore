@@ -156,11 +156,17 @@ over, plus the provider's own. Design sources: OWASP Authentication / Password S
   before the audit event, the revocation and the answer (409, `Conflict<MessageResponse>`; `LostUserSaveTests`).
   `LostWriteRepeatingUsers` (the registered `UserManager`) repeats a write that is right whatever the other request
   changed, each time on the account read in a new scope, at most five times: the new security stamp and a wrong guess's
-  count toward lockout (`SignInManager`'s own counting too, so guesses that overlap get no more tries). Its `FindByEmailAsync`
+  count toward lockout (`SignInManager`'s own counting too, so guesses that overlap get no more tries), and a role given
+  to an account (the User role of one just created above all: nobody gives it later). A lost role save leaves neither the
+  role nor the user tracked (`HashedRecoveryCodesUserStore`), so the same context can save the invitation. Its `FindByEmailAsync`
   finds no account for an address with a NUL, which PostgreSQL refuses in a parameter. `/2fa/enable` saves
   the recovery codes before it turns 2FA on, `/2fa/disable` turns it off and replaces the key in one save, so neither
-  stops halfway. Ignored on purpose: a lost reset of the failed-access count (it stays, the stricter side) and the User
-  role of an account created a moment before (it starts without one, like with seeding off).
+  stops halfway. Ignored on purpose: a lost reset of the failed-access count (it stays, the stricter side).
+  The seed creates the administrator and gives the role in one transaction, so a failure leaves no account that the next
+  start would skip; an account that already has `AdminEmail` never gets the role (anyone may have registered it).
+- **What follows a saved change isn't cancelled:** `RevokeSessionsAsync` and the permission cache's eviction after it take
+  no request token, so a client that leaves after a password, two-factor, role or "sign out everywhere" save doesn't keep
+  the old sessions alive (`AbortedRequestTests`).
 - **Password change and "sign out everywhere"** revoke every token and authorization of the user and renew the security
   stamp; the cookie's stamp is checked on every use (`ValidationInterval = 0`), so the provider session ends at once.
   Issued access tokens stay valid until they expire. A wrong current password counts toward lockout and a locked

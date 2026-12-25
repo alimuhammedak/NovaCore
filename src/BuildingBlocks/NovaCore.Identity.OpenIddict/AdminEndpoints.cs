@@ -101,8 +101,7 @@ internal static class AdminEndpoints
         HybridCache cache,
         IOpenIddictTokenManager tokens,
         IOpenIddictAuthorizationManager authorizations,
-        SecurityAuditLogger audit,
-        CancellationToken cancellationToken)
+        SecurityAuditLogger audit)
     {
         if (!currentUser.HasPermission(IdentityPermissions.RolesManage) && await GrantsIdentityPermissionsAsync(roles, request.Role))
             return TypedResults.Forbid();
@@ -125,7 +124,7 @@ internal static class AdminEndpoints
                 });
             }
 
-            await RoleChangedAsync(user, cache, tokens, authorizations, cancellationToken);
+            await RoleChangedAsync(user, cache, tokens, authorizations);
             audit.RoleAssigned(user.Id, request.Role, currentUser.UserId);
         }
 
@@ -141,8 +140,7 @@ internal static class AdminEndpoints
         HybridCache cache,
         IOpenIddictTokenManager tokens,
         IOpenIddictAuthorizationManager authorizations,
-        SecurityAuditLogger audit,
-        CancellationToken cancellationToken)
+        SecurityAuditLogger audit)
     {
         if (!currentUser.HasPermission(IdentityPermissions.RolesManage) && await GrantsIdentityPermissionsAsync(roles, role))
             return TypedResults.Forbid();
@@ -163,7 +161,7 @@ internal static class AdminEndpoints
             if (!(await users.RemoveFromRoleAsync(user, role)).Succeeded)
                 return TypedResults.Conflict(new MessageResponse("The account was changed by another request, so the role wasn't removed. Try again."));
 
-            await RoleChangedAsync(user, cache, tokens, authorizations, cancellationToken);
+            await RoleChangedAsync(user, cache, tokens, authorizations);
             audit.RoleRemoved(user.Id, role, currentUser.UserId);
         }
 
@@ -191,16 +189,16 @@ internal static class AdminEndpoints
         string.Equals(roles.NormalizeKey(role), roles.NormalizeKey(IdentityRoles.Administrator), StringComparison.Ordinal);
 
     // The user's permissions are resolved again on their next request, not when the cached ones expire; the refresh
-    // tokens and authorizations issued under the old roles end (the access tokens run out within 15 minutes).
+    // tokens and authorizations issued under the old roles end (the access tokens run out within 15 minutes). The role is
+    // saved by then, so a client that leaves doesn't stop either.
     private static async Task RoleChangedAsync(
         ApplicationUser user,
         HybridCache cache,
         IOpenIddictTokenManager tokens,
-        IOpenIddictAuthorizationManager authorizations,
-        CancellationToken cancellationToken)
+        IOpenIddictAuthorizationManager authorizations)
     {
-        await cache.RemovePermissionsAsync(user.Id.ToString(), cancellationToken);
-        await AccountEndpoints.RevokeSessionsAsync(user, tokens, authorizations, cancellationToken);
+        await cache.RemovePermissionsAsync(user.Id.ToString(), CancellationToken.None);
+        await AccountEndpoints.RevokeSessionsAsync(user, tokens, authorizations);
     }
 
     private static NotFound<MessageResponse> UserNotFound() =>

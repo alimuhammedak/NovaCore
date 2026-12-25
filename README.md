@@ -1096,7 +1096,8 @@ Keycloak kullanıcıları için bir `IPermissionResolver` kaydeder.
 - **Açık kayıt kapatılabilir:** `Identity:SignIn:AllowRegistration = false` kayıt ucunu eşlemez; hesaplar yalnız
   davetle ya da admin API'siyle açılır (kayıt olan her hesap `Identity:Seed:UserPermissions`'ı alır, kayıt açıkken
   bu izinler herkese açıktır). Varsayılan `true`.
-- **Seed'siz kayıt:** `User` rolü yoksa (seed kapalı) hesap rolsüz oluşur; admin API'si rolü sonradan atar.
+- **Seed'siz kayıt:** `User` rolü yoksa (seed kapalı) hesap rolsüz oluşur; admin API'si rolü sonradan atar. Rol varken
+  atama hesabın eşzamanlı bir yazımına yenilirse tekrarlanır.
 - **Refresh ömrü mutlaktır:** refresh token girişten 7 gün sonra biter; her yenileme yeni 7 gün başlatmaz
   (`DisableSlidingRefreshTokenExpiration`).
 - **Oturumlar:** parola değişikliği ve "her yerden çıkış" bütün refresh token'ları ve authorization'ları iptal eder ve
@@ -1165,7 +1166,8 @@ geçerdi. 2FA'sı açık son admin rolünü kaybedemez (409).
   kendisi loglar.
 - **Seed** (`Identity:Seed:SeedOnStartup`): `Administrator` rolü tüm beyan edilmiş izinleri, `User` rolü
   `Identity:Seed:UserPermissions` listesini alır (Api: `catalog:products:read`, `payments:read`, `payments:create`);
-  opsiyonel admin (parola user-secrets ile) ve `Identity:Clients`'taki client'lar. Değişmemiş bir client yeniden
+  opsiyonel admin (parola user-secrets ile; hesap ve rolü tek transaction'da, `AdminEmail`'i zaten kullanan bir hesap
+  rolü almaz) ve `Identity:Clients`'taki client'lar. Değişmemiş bir client yeniden
   yazılmaz, secret'ı hâlâ saklı hash'e uyan client hash'ini korur; birlikte açılan örnekler aynı satırda yarışmaz.
 - **Admin için 2FA zorunlu:** `Administrator` rolü yalnızca 2FA'sı açık hesapta sayılır (çözümleyicide; rolün kendi
   izinleri dahil). Seed admin parolayla girer, 2FA'yı API'den açar; açma ve kapama izin önbelleğini hemen düşürür.

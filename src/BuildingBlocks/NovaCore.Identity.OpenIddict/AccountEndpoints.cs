@@ -248,8 +248,7 @@ internal static class AccountEndpoints
         ICurrentUser currentUser,
         IOpenIddictTokenManager tokens,
         IOpenIddictAuthorizationManager authorizations,
-        SecurityAuditLogger audit,
-        CancellationToken cancellationToken)
+        SecurityAuditLogger audit)
     {
         var user = await FindAsync(users, currentUser);
         if (user is null)
@@ -261,7 +260,7 @@ internal static class AccountEndpoints
         if (!(await users.UpdateSecurityStampAsync(user)).Succeeded)
             return TypedResults.Conflict(ChangedMeanwhile);
 
-        await RevokeSessionsAsync(user, tokens, authorizations, cancellationToken);
+        await RevokeSessionsAsync(user, tokens, authorizations);
         audit.SessionsRevoked(user.Id, "logout-all");
         return TypedResults.NoContent();
     }
@@ -273,8 +272,7 @@ internal static class AccountEndpoints
         IOpenIddictTokenManager tokens,
         IOpenIddictAuthorizationManager authorizations,
         SecurityAuditLogger audit,
-        HttpContext context,
-        CancellationToken cancellationToken)
+        HttpContext context)
     {
         var user = await FindAsync(users, currentUser);
         if (user is null)
@@ -303,22 +301,23 @@ internal static class AccountEndpoints
         await users.ResetAccessFailedCountAsync(user);
 
         // Defence in depth: a password change ends every session.
-        await RevokeSessionsAsync(user, tokens, authorizations, cancellationToken);
+        await RevokeSessionsAsync(user, tokens, authorizations);
         audit.PasswordChanged(user.Id);
         audit.SessionsRevoked(user.Id, "password-changed");
         return TypedResults.NoContent();
     }
 
     // Refresh tokens and authorizations can be revoked; issued access tokens stay valid until they expire (15 minutes).
+    // It takes no token: it follows a saved change (a new password, say), and a client that leaves then must not keep the
+    // old sessions alive.
     internal static async Task RevokeSessionsAsync(
         ApplicationUser user,
         IOpenIddictTokenManager tokens,
-        IOpenIddictAuthorizationManager authorizations,
-        CancellationToken cancellationToken)
+        IOpenIddictAuthorizationManager authorizations)
     {
         var subject = user.Id.ToString();
-        await tokens.RevokeBySubjectAsync(subject, cancellationToken);
-        await authorizations.RevokeBySubjectAsync(subject, cancellationToken);
+        await tokens.RevokeBySubjectAsync(subject, CancellationToken.None);
+        await authorizations.RevokeBySubjectAsync(subject, CancellationToken.None);
     }
 
     internal sealed record TwoFactorSetupResponse(string SharedKey, string AuthenticatorUri);
@@ -372,8 +371,7 @@ internal static class AccountEndpoints
         IOpenIddictTokenManager tokens,
         IOpenIddictAuthorizationManager authorizations,
         SecurityAuditLogger audit,
-        HttpContext context,
-        CancellationToken cancellationToken)
+        HttpContext context)
     {
         var user = await FindAsync(users, currentUser);
         if (user is null)
@@ -397,10 +395,10 @@ internal static class AccountEndpoints
                 return TypedResults.Conflict(ChangedMeanwhileCodeUsed);
 
             // The sessions so far began without the second factor (a stolen refresh token among them), so they end.
-            await RevokeSessionsAsync(user, tokens, authorizations, cancellationToken);
+            await RevokeSessionsAsync(user, tokens, authorizations);
 
             // An administrator's permissions depend on it (IdentityPermissionResolver).
-            await cache.RemovePermissionsAsync(user.Id.ToString(), cancellationToken);
+            await cache.RemovePermissionsAsync(user.Id.ToString(), CancellationToken.None);
             audit.TwoFactorEnabled(user.Id);
             audit.SessionsRevoked(user.Id, "two-factor-enabled");
         }
@@ -416,8 +414,7 @@ internal static class AccountEndpoints
         IOpenIddictTokenManager tokens,
         IOpenIddictAuthorizationManager authorizations,
         SecurityAuditLogger audit,
-        HttpContext context,
-        CancellationToken cancellationToken)
+        HttpContext context)
     {
         var user = await FindAsync(users, currentUser);
         if (user is null)
@@ -432,8 +429,8 @@ internal static class AccountEndpoints
         if (!(await users.ResetAuthenticatorKeyAsync(user)).Succeeded)
             return TypedResults.Conflict(ChangedMeanwhileCodeUsed);
 
-        await RevokeSessionsAsync(user, tokens, authorizations, cancellationToken);
-        await cache.RemovePermissionsAsync(user.Id.ToString(), cancellationToken);
+        await RevokeSessionsAsync(user, tokens, authorizations);
+        await cache.RemovePermissionsAsync(user.Id.ToString(), CancellationToken.None);
         audit.TwoFactorDisabled(user.Id);
         audit.SessionsRevoked(user.Id, "two-factor-disabled");
 

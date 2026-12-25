@@ -29,6 +29,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Identity provider: an email send that never finishes no longer holds up every later account email until a restart. Each
   `IEmailSender` call gets one minute: then its token is cancelled, the failure is logged (event 32) and the next email
   goes, also when the sender ignores the token.
+- Identity provider: a role given to an account is no longer lost to a concurrent write of the account. The save is
+  repeated, up to five times, so a registered or invited account gets the `User` role (it stayed without one, and
+  `InviteAsync` threw), and giving a role from the admin API no longer answers 400 for it.
+- Identity provider: the seed creates the administrator and gives the role in one transaction. A failure between the two
+  left an account without the role that every later start skipped, logged as created. An account that already uses
+  `Identity:Seed:AdminEmail` still gets no role.
+- Identity provider: a client that leaves right after its change is saved no longer keeps the old sessions alive. The
+  revocation after a password change or reset, turning two-factor authentication on or off, `/logout-all` and a role
+  change now runs to its end.
 - Reference modules: a payment whose amount (price times quantity) the `decimal(18,2)` column can't hold is a 400
   (`payment.amount_too_large`) instead of a 500 on SQL Server.
 - Reference modules: `GET /api/v1/products?search=` takes `%`, `_` and `[` as text, not as wildcards.

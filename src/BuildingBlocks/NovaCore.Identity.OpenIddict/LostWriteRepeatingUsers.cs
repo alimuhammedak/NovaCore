@@ -61,6 +61,16 @@ internal sealed class LostWriteRepeatingUsers(
             return result;
         });
 
+    /// <summary>
+    /// Gives the account a role. Nobody repeats it for an account created a moment before (registration, an invitation), so
+    /// a lost one would leave the account without the role for good. A role the other request gave meanwhile is enough.
+    /// </summary>
+    public override async Task<IdentityResult> AddToRoleAsync(ApplicationUser user, string role) =>
+        await RepeatIfLostAsync(user, await AddToRoleOnceAsync(user, role), async (users, account) =>
+            await users.IsInRoleAsync(account, role) ? IdentityResult.Success : await users.AddToRoleOnceAsync(account, role));
+
+    private Task<IdentityResult> AddToRoleOnceAsync(ApplicationUser user, string role) => base.AddToRoleAsync(user, role);
+
     private Task<IdentityResult> CountFailureOnceAsync(ApplicationUser user) => base.AccessFailedAsync(user);
 
     private Task<IdentityResult> RenewStampOnceAsync(ApplicationUser user) => base.UpdateSecurityStampAsync(user);

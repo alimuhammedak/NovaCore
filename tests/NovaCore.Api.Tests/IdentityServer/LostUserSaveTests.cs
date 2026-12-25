@@ -31,13 +31,15 @@ public sealed class LostUserSaveTests(LostUserSaveTests.Fixture fixture) : IClas
 
         public ConcurrentTokenWrite TokenWrites { get; } = new();
 
+        public RoleGrantRace RoleGrants { get; } = new();
+
         public LogCapture Log { get; } = new();
 
         protected override void Configure(WebApplicationBuilder builder)
         {
             base.Configure(builder);
             builder.Logging.AddProvider(Log);
-            builder.Services.ConfigureDbContext<IdentityServerDbContext>(options => options.AddInterceptors(Writes, TokenWrites));
+            builder.Services.ConfigureDbContext<IdentityServerDbContext>(options => options.AddInterceptors(Writes, TokenWrites, RoleGrants));
         }
     }
 
@@ -62,6 +64,50 @@ public sealed class LostUserSaveTests(LostUserSaveTests.Fixture fixture) : IClas
 
         Assert.Equal(HttpStatusCode.NoContent, (await adminFlow.CallApiAsync(HttpMethod.Delete, path, adminToken, body: null)).StatusCode);
         Assert.False(await ReadAsync(user.Id, (users, account) => users.IsInRoleAsync(account, "User")));
+    }
+
+    // Nobody gives the account the role later, so a lost save would leave it without the User role's permissions for good.
+    // The other request may be one that gives the same role.
+    [Theory]
+    [InlineData("register", false)]
+    [InlineData("register", true)]
+    [InlineData("invite", false)]
+    [InlineData("invite", true)]
+    public async Task A_new_account_has_the_User_role_although_its_save_was_lost(string how, bool competitorGivesTheRole)
+    {
+        var email = $"lost-grant-{Guid.NewGuid():N}@novacore.test";
+
+        fixture.RoleGrants.Arm(id => ChangeAsync(id, (users, account) =>
+            competitorGivesTheRole ? users.AddToRoleAsync(account, "User") : users.UpdateAsync(account)));
+        await OpenAccountAsync(how, email);
+
+        Assert.Equal(["User"], await RolesAsync(email));
+    }
+
+    // The invitation is saved through the context of the lost save, which must not try to save the role again.
+    [Fact]
+    public async Task An_invitation_goes_out_although_every_save_of_the_role_was_lost()
+    {
+        var email = $"lost-grants-{Guid.NewGuid():N}@novacore.test";
+
+        fixture.RoleGrants.Arm(id => ChangeAsync(id, (users, account) => users.UpdateAsync(account)), times: 6);
+        await OpenAccountAsync("invite", email);
+
+        Assert.Empty(await RolesAsync(email));
+    }
+
+    [Fact]
+    public async Task A_role_an_administrator_gives_is_saved_although_its_first_save_was_lost()
+    {
+        var user = await _host.CreateUserAsync("lost-assignment@novacore.test", Password);
+        using var adminFlow = new OidcFlow(_host);
+        var adminToken = await fixture.AdminAccessTokenAsync();
+
+        fixture.RoleGrants.Arm(id => ChangeAsync(id, (users, account) => users.UpdateAsync(account)));
+        var assigned = await adminFlow.CallApiAsync(HttpMethod.Post, $"/api/v1/admin/users/{user.Id}/roles", adminToken, new { role = "User" });
+
+        Assert.Equal(HttpStatusCode.NoContent, assigned.StatusCode);
+        Assert.Equal(["User"], await RolesAsync(user.Email!));
     }
 
     // The refresh tokens are revoked apart from the account, so a lost security stamp left the provider's cookie signed in.
@@ -248,6 +294,29 @@ public sealed class LostUserSaveTests(LostUserSaveTests.Fixture fixture) : IClas
         Assert.Equal([false, false, false, false, true, true], locked);
         Assert.True(await ReadAsync(user.Id, (users, account) => users.IsLockedOutAsync(account)));
         Assert.Equal(0, await ReadAsync(user.Id, (users, account) => users.GetAccessFailedCountAsync(account)));
+    }
+
+    private async Task OpenAccountAsync(string how, string email)
+    {
+        if (string.Equals(how, "register", StringComparison.Ordinal))
+        {
+            var registered = await _host.CreateClient().PostAsJsonAsync("/api/v1/auth/register", new { email, password = Password });
+            Assert.Equal(HttpStatusCode.OK, registered.StatusCode);
+            return;
+        }
+
+        await using var scope = _host.Services.CreateAsyncScope();
+        var invited = await scope.ServiceProvider.GetRequiredService<AccountInvitations>().InviteAsync(email, TestContext.Current.CancellationToken);
+        Assert.True(invited.IsSuccess);
+        Assert.Equal(1, await scope.ServiceProvider.GetRequiredService<IdentityServerDbContext>().Invitations
+            .CountAsync(invitation => invitation.UserId == invited.Value, TestContext.Current.CancellationToken));
+    }
+
+    private async Task<IList<string>> RolesAsync(string email)
+    {
+        await using var scope = _host.Services.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        return await users.GetRolesAsync((await users.FindByEmailAsync(email))!);
     }
 
     // Brings the account to where the guess is made; the returned call makes it.
