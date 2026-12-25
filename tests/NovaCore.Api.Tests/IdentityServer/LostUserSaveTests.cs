@@ -14,7 +14,8 @@ namespace NovaCore.Api.Tests.IdentityServer;
 /// <summary>
 /// Endpoints whose save of the account loses to a concurrent write of it (<see cref="ConcurrentUserWrite"/>, on every
 /// run): the answer never reports a change the store doesn't have, and nothing that follows from the change (the audit
-/// event, the revoked sessions) happens without it.
+/// event, the revoked sessions) happens without it. A wrong guess whose count is lost is counted again, so guesses that
+/// overlap lock the account after as many as guesses in turn.
 /// </summary>
 [Collection(IdentityServerTestGroup.Name)]
 public sealed class LostUserSaveTests(LostUserSaveTests.Fixture fixture) : IClassFixture<LostUserSaveTests.Fixture>
@@ -181,6 +182,112 @@ public sealed class LostUserSaveTests(LostUserSaveTests.Fixture fixture) : IClas
         Assert.Equal(HttpStatusCode.Conflict, lost.StatusCode);
         Assert.False((await lost.Content.ReadFromJsonAsync<JsonElement>()).TryGetProperty("sharedKey", out _));
         Assert.Equal(await SetUpAsync(flow, accessToken), await ReadAsync(user.Id, (users, account) => users.GetAuthenticatorKeyAsync(account)));
+    }
+
+    // Every place that counts a wrong password or code, SignInManager's own counting (a confirmed account's password, an
+    // authenticator code) among them: a count lost to a concurrent write would leave room for one more guess.
+    [Theory]
+    [InlineData("sign-in")]
+    [InlineData("sign-in-unconfirmed")]
+    [InlineData("authenticator-code")]
+    [InlineData("recovery-code")]
+    [InlineData("change-password")]
+    [InlineData("two-factor-password")]
+    [InlineData("two-factor-code")]
+    public async Task A_wrong_guess_whose_count_was_lost_is_counted_again(string guess)
+    {
+        var user = await _host.CreateUserAsync($"lost-count-{guess}@novacore.test", Password);
+        using var flow = new OidcFlow(_host);
+        var guessAsync = await WrongGuessAsync(flow, user, guess);
+
+        fixture.Writes.Arm(user.Id, nameof(ApplicationUser.AccessFailedCount));
+        await guessAsync();
+        fixture.Writes.Disarm();
+
+        Assert.Equal(1, await ReadAsync(user.Id, (users, account) => users.GetAccessFailedCountAsync(account)));
+    }
+
+    [Fact]
+    public async Task The_fifth_wrong_password_locks_the_account_although_its_count_was_lost()
+    {
+        var user = await _host.CreateUserAsync("lost-fifth@novacore.test", Password);
+        using var flow = new OidcFlow(_host);
+        var guessAsync = await WrongGuessAsync(flow, user, "sign-in");
+        for (var attempt = 1; attempt < 5; attempt++)
+            await guessAsync();
+
+        fixture.Writes.Arm(user.Id, nameof(ApplicationUser.AccessFailedCount));
+        await guessAsync();
+
+        Assert.True(await ReadAsync(user.Id, (users, account) => users.IsLockedOutAsync(account)));
+        Assert.Contains(fixture.Log.Messages, message => message.StartsWith($"SECURITY account_locked_out User={user.Id}", StringComparison.Ordinal));
+    }
+
+    // The overlap itself, without the interceptor: every request has read the account before any of them counts. The sixth
+    // finds it locked, so its guess starts no new count.
+    [Fact]
+    public async Task Wrong_guesses_that_read_the_account_together_lock_it_at_the_fifth()
+    {
+        var user = await _host.CreateUserAsync("lost-overlap@novacore.test", Password);
+        var requests = new List<(AsyncServiceScope Scope, UserManager<ApplicationUser> Users, ApplicationUser Account)>();
+        for (var request = 0; request < 6; request++)
+        {
+            var scope = _host.Services.CreateAsyncScope();
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            requests.Add((scope, users, (await users.FindByIdAsync(user.Id.ToString()))!));
+        }
+
+        var locked = new List<bool>();
+        foreach (var (scope, users, account) in requests)
+        {
+            await users.AccessFailedAsync(account);
+            locked.Add(await users.IsLockedOutAsync(account));
+            await scope.DisposeAsync();
+        }
+
+        Assert.Equal([false, false, false, false, true, true], locked);
+        Assert.True(await ReadAsync(user.Id, (users, account) => users.IsLockedOutAsync(account)));
+        Assert.Equal(0, await ReadAsync(user.Id, (users, account) => users.GetAccessFailedCountAsync(account)));
+    }
+
+    // Brings the account to where the guess is made; the returned call makes it.
+    private async Task<Func<Task>> WrongGuessAsync(OidcFlow flow, ApplicationUser user, string guess)
+    {
+        const string wrongPassword = "not the right passphrase";
+        switch (guess)
+        {
+            case "sign-in":
+            case "sign-in-unconfirmed":
+                if (string.Equals(guess, "sign-in-unconfirmed", StringComparison.Ordinal))
+                    await ChangeAsync(user.Id, (users, account) =>
+                    {
+                        account.EmailConfirmed = false;
+                        return users.UpdateAsync(account);
+                    });
+                return () => flow.BeginSignInAsync(user.Email!, wrongPassword);
+
+            case "authenticator-code":
+            case "recovery-code":
+                await ChangeAsync(user.Id, (users, account) => users.ResetAuthenticatorKeyAsync(account));
+                await ChangeAsync(user.Id, (users, account) => users.SetTwoFactorEnabledAsync(account, true));
+                var key = (await ReadAsync(user.Id, (users, account) => users.GetAuthenticatorKeyAsync(account)))!;
+                var (_, afterPassword) = await flow.BeginSignInAsync(user.Email!, Password);
+                var codePage = await flow.Browser.GetAsync(afterPassword.Headers.Location);
+                var code = string.Equals(guess, "recovery-code", StringComparison.Ordinal) ? "BCDFG-HJKMN" : AuthenticatorCode.WrongFor(key);
+                return () => flow.SubmitCodeAsync(codePage, code);
+
+            default:
+                var accessToken = (await flow.SignInAsync(user.Email!, Password)).AccessToken;
+                var sharedKey = await SetUpAsync(flow, accessToken);
+                return guess switch
+                {
+                    "change-password" => () => flow.CallApiAsync(HttpMethod.Post, "/api/v1/auth/change-password", accessToken,
+                        new { currentPassword = wrongPassword, newPassword = "another long passphrase" }),
+                    "two-factor-password" => () => flow.CallApiAsync(HttpMethod.Post, "/api/v1/auth/2fa/setup", accessToken,
+                        new { password = wrongPassword }),
+                    _ => () => TwoFactorAsync(flow, "enable", accessToken, AuthenticatorCode.WrongFor(sharedKey))
+                };
+        }
     }
 
     private static Task<HttpResponseMessage> TwoFactorAsync(OidcFlow flow, string action, string accessToken, string code) =>

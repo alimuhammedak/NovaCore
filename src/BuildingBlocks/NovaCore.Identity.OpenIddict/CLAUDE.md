@@ -154,7 +154,8 @@ over, plus the provider's own. Design sources: OWASP Authentication / Password S
   write that overlaps another request's returns `ConcurrencyFailure` and changes nothing: check every `IdentityResult`
   before the audit event, the revocation and the answer (409, `Conflict<MessageResponse>`; `LostUserSaveTests`).
   `LostWriteRepeatingUsers` (the registered `UserManager`) repeats a write that is right whatever the other request
-  changed, each time on the account read in a new scope, at most five times: the new security stamp. `/2fa/enable` saves
+  changed, each time on the account read in a new scope, at most five times: the new security stamp and a wrong guess's
+  count toward lockout (`SignInManager`'s own counting too, so guesses that overlap get no more tries). `/2fa/enable` saves
   the recovery codes before it turns 2FA on, `/2fa/disable` turns it off and replaces the key in one save, so neither
   stops halfway. Ignored on purpose: a lost reset of the failed-access count (it stays, the stricter side) and the User
   role of an account created a moment before (it starts without one, like with seeding off).

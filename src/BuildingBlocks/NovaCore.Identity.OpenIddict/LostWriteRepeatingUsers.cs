@@ -26,7 +26,8 @@ internal sealed class LostWriteRepeatingUsers(
 {
     /// <summary>
     /// How often a lost write is repeated. Each loss means another request's write went through, so an ordinary overlap
-    /// needs one or two.
+    /// needs one or two. Not below <see cref="LockoutOptions.MaxFailedAccessAttempts"/> (5): a wrong guess that loses that
+    /// often to other wrong guesses finds the account locked by them.
     /// </summary>
     internal const int MaxRepeats = 5;
 
@@ -36,6 +37,23 @@ internal sealed class LostWriteRepeatingUsers(
     /// </summary>
     public override async Task<IdentityResult> UpdateSecurityStampAsync(ApplicationUser user) =>
         await RepeatIfLostAsync(user, await RenewStampOnceAsync(user), static (users, account) => users.RenewStampOnceAsync(account));
+
+    /// <summary>
+    /// Counts a wrong password or code toward lockout, so guesses that overlap lock the account after as many as guesses
+    /// in turn. Here rather than at the callers: <see cref="SignInManager{TUser}"/> counts through this method too. After a
+    /// repeat <paramref name="user"/> has the stored count and lockout, since callers ask next whether it is locked.
+    /// </summary>
+    public override async Task<IdentityResult> AccessFailedAsync(ApplicationUser user) =>
+        await RepeatIfLostAsync(user, await CountFailureOnceAsync(user), async (users, account) =>
+        {
+            // Locked by the other requests' guesses meanwhile: like a guess on a locked account, it starts no new count.
+            var result = await users.IsLockedOutAsync(account) ? IdentityResult.Success : await users.CountFailureOnceAsync(account);
+            user.AccessFailedCount = account.AccessFailedCount;
+            user.LockoutEnd = account.LockoutEnd;
+            return result;
+        });
+
+    private Task<IdentityResult> CountFailureOnceAsync(ApplicationUser user) => base.AccessFailedAsync(user);
 
     private Task<IdentityResult> RenewStampOnceAsync(ApplicationUser user) => base.UpdateSecurityStampAsync(user);
 
