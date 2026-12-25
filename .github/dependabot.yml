@@ -14,10 +14,11 @@ updates:
     cooldown:
       default-days: 7
     groups:
-      # EF Core, ASP.NET Core and Microsoft.Extensions ship on one servicing version and are kept aligned (F0.2), so
-      # their minor and patch updates arrive in one pull request. Majors come one by one.
+      # EF Core, ASP.NET Core, Microsoft.Extensions and the dotnet-ef tool ship on one servicing version and are kept
+      # aligned (F0.2), so their minor and patch updates arrive in one pull request. Majors come one by one. Dependabot
+      # finds the tools only in .config/dotnet-tools.json.
       microsoft:
-        patterns: ["Microsoft.*", "System.*"]
+        patterns: ["Microsoft.*", "System.*", "dotnet-ef"]
         update-types: [minor, patch]
       opentelemetry:
         patterns: ["OpenTelemetry*"]

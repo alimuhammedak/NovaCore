@@ -33,6 +33,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Template: the generated CI also runs every Monday, so an advisory published between two pushes fails it.
 - Template: the generated Dependabot configuration also updates the NuGet packages, weekly and 7 days after a release:
   the `BMD.NovaCore.*` packages together, the minor and patch updates of the others in two groups.
+- Template: the generated .NET tool manifest is `.config/dotnet-tools.json` instead of `dotnet-tools.json` in the root.
+  Dependabot finds the tools (`dotnet-ef`, `nuget-license`) only there; move the file in an existing project to get their
+  updates. The `dotnet tool` commands stay the same.
 
 ### Fixed
 
