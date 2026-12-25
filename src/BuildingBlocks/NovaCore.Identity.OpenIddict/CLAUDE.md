@@ -66,7 +66,7 @@ over, plus the provider's own. Design sources: OWASP Authentication / Password S
   account without one (invited, or a repeated registration's) is confirmed only together with setting its password,
   so `confirm-email` refuses it too and nobody can turn a pending invitation into `invitation.account_exists` (S-2). The password reset form answers every address alike and emails only a confirmed
   account; the reset page answers an unknown account, and an unconfirmed one with a password, like a bad token (R-084);
-  an unconfirmed one without a password is confirmed when the page sets its password (S-1). Those three never wait
+  an unconfirmed one without a password is confirmed when the page sets its password, in the same save (S-1). Those three never wait
   for the mail server: they queue the email (`EmailQueue`, a bounded in-memory channel read by a `BackgroundService`
   that sends through the host's `IEmailSender`, one at a time), so the response time doesn't reveal the account either
   (F6b.6a, R-105, ASVS 6.3.8). A queued email is lost if the process stops; a failed send is logged without the address
