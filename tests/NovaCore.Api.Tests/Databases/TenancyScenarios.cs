@@ -671,6 +671,29 @@ public abstract class TenancyScenarios<TFixture>(TFixture fixture) : TenantOwned
         Assert.Equal(("Tenant", TenantStatus.Active), await NameAndStatusAsync(alice, tenant));
     }
 
+    // PostgreSQL's text holds no NUL and fails the statement; SQL Server and SQLite would store it. One answer on each.
+    [Fact]
+    public async Task A_name_or_a_subject_with_a_nul_is_refused_and_never_found()
+    {
+        var alice = Subject();
+        var tenant = await Fixture.AddTenantAsync(alice);
+        const string nul = "a\0b";
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            Fixture.InDirectoryAsync(directory => directory.CreateAsync(nul, Cancellation)));
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            Fixture.InDirectoryAsync(directory => directory.RenameAsync(tenant, nul, Cancellation)));
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            Fixture.InDirectoryAsync(directory => directory.AddMemberAsync(tenant, nul, [TenancyFixture.Reader], Cancellation)));
+
+        Assert.Equal("tenant.member_not_found", (await Fixture.InDirectoryAsync(directory =>
+            directory.RemoveMemberAsync(tenant, nul, Cancellation))).Error.Code);
+        Assert.Null(await MemberAsync(tenant, nul));
+        Assert.Empty(await Fixture.InDirectoryAsync(directory => directory.TenantsOfAsync(nul, Cancellation)));
+        Assert.Empty(await Fixture.InDirectoryAsync(directory => directory.MembershipsOfAsync(nul, Cancellation)));
+        Assert.Equal(("Tenant", TenantStatus.Active), await NameAndStatusAsync(alice, tenant));
+    }
+
     [Fact]
     public async Task A_name_over_the_limit_is_refused_for_a_renamed_tenant_as_for_a_new_one()
     {
