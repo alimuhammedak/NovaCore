@@ -236,6 +236,8 @@ transactions' start (not the conditional update: SQLite's `BEGIN IMMEDIATE` take
 accepts of one invitation both find it pending first. `InvitationEndRace` moves a fake clock (`ArmExpiry`) or deletes
 the invitations (`ArmDeletion`) when the next accept opens that transaction, so the invitation expires, or is gone,
 between its lookup and its mark.
+`BeforeSaveRace` is the general one: before the next save with a matching change it runs competing work to its end, or
+for at most `maxWait` when that work may wait for a lock this request holds (`AdminTests`, `SeedRaceTests`).
 `IdentityServerFixture` shares one host per class; tests that need a different host start their own
 (`IdentityServerTestHost.StartAsync(environment, configure)`). These classes run in the `IdentityServerTestGroup`
 collection, apart from the parallel tests: their CPU load made the `WebApplicationFactory` startup race (R-055) hit

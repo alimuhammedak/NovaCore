@@ -126,6 +126,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   module could run its handler after another module's rows were gone and write rows of the deleted tenant there.
 - Multi-tenancy: `TenantDirectory` refuses a tenant name or a new member with a NUL character on every database
   (PostgreSQL failed the statement), and answers a question about such a subject like one about a stranger.
+- Identity provider: two administrators whose role is removed at the same moment no longer both lose it. Each request
+  saw the other one still there, so nobody was left who could give the role again.
 
 ## [0.3.0] - 2026-12-24
 

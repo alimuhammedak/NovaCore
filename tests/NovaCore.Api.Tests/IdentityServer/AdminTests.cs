@@ -4,6 +4,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
@@ -324,6 +325,55 @@ public sealed class AdminTests(AdminTests.Fixture fixture) : IClassFixture<Admin
         var response = await flow.CallApiAsync(HttpMethod.Delete, $"/api/v1/admin/users/{adminId}/roles/Administrator", adminToken, body: null);
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    // Each of two administrators is the other's reason that a removal is allowed: removed at the same moment, both checks
+    // would pass and nobody could grant the role again.
+    [Fact]
+    public async Task Two_administrators_removed_at_once_leave_one()
+    {
+        var removals = new BeforeSaveRace(
+            entry => entry is { State: EntityState.Deleted, Entity: IdentityUserRole<Guid> }, maxWait: TimeSpan.FromSeconds(2));
+        await using var host = await StartWithAdministratorAsync(removals);
+        var adminToken = await SignInAdministratorAsync(host);
+        var (firstId, secondId) = await AddSecondAdministratorAsync(host);
+        using var flow = new OidcFlow(host);
+        using var otherFlow = new OidcFlow(host);
+        Task<HttpResponseMessage> RemoveAsync(OidcFlow by, Guid id) =>
+            by.CallApiAsync(HttpMethod.Delete, $"/api/v1/admin/users/{id}/roles/Administrator", adminToken, body: null);
+
+        var competing = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        removals.Arm(async () => competing.SetResult(await RemoveAsync(otherFlow, firstId)));
+        var removed = await RemoveAsync(flow, secondId);
+
+        Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await competing.Task.WaitAsync(TimeSpan.FromSeconds(30))).StatusCode);
+        await using var check = host.Services.CreateAsyncScope();
+        var left = Assert.Single(await check.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>().GetUsersInRoleAsync("Administrator"));
+        Assert.Equal(firstId, left.Id);
+    }
+
+    private static Task<IdentityServerTestHost> StartWithAdministratorAsync(BeforeSaveRace race) =>
+        IdentityServerTestHost.StartAsync(configure: builder =>
+        {
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal)
+            {
+                ["Identity:Seed:AdminEmail"] = AdminEmail,
+                ["Identity:Seed:AdminPassword"] = AdminPassword
+            });
+            builder.Services.ConfigureDbContext<IdentityServerDbContext>(options => options.AddInterceptors(race));
+        });
+
+    // The second one has two-factor authentication on too, so each can be the one that stays.
+    private static async Task<(Guid FirstId, Guid SecondId)> AddSecondAdministratorAsync(IdentityServerTestHost host)
+    {
+        var second = await host.CreateUserAsync("second-admin@novacore.test", Password);
+        await using var scope = host.Services.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var account = (await users.FindByIdAsync(second.Id.ToString()))!;
+        Assert.True((await users.AddToRoleAsync(account, "Administrator")).Succeeded);
+        Assert.True((await users.SetTwoFactorEnabledAsync(account, true)).Succeeded);
+        return ((await users.FindByEmailAsync(AdminEmail))!.Id, second.Id);
     }
 
     [Fact]

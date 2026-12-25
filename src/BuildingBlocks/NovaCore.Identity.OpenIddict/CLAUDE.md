@@ -117,7 +117,8 @@ over, plus the provider's own. Design sources: OWASP Authentication / Password S
   `administrator` is the same role), or any role whose permission claims include an `identity:*` one, also needs
   `identity:roles:manage`: `identity:users:manage` alone would let its holder make themselves an administrator, directly
   or through a product's role that holds `identity:roles:manage` (S-4). The last member with two-factor authentication (the only kind the role
-  counts for) keeps the role (409). The seed gives the User role the
+  counts for) keeps the role (409): the check and the removal are one transaction that first locks the role's row with an
+  update that changes nothing, so two administrators removed at once can't both go. The seed gives the User role the
   `Identity:Seed:UserPermissions` list (D-047, D-053 (7)), never a naming rule; the list is checked on start: declared
   by a module, no `identity:*`. Anything else that changes what the
   resolver returns for a user must drop the cache the same way (the 2FA endpoints do).
