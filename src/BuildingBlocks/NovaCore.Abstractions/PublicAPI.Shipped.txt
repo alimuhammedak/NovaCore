@@ -18,6 +18,7 @@ NovaCore.Abstractions.Entities.Entity.ClearDomainEvents() -> void
 NovaCore.Abstractions.Entities.Entity.DomainEvents.get -> System.Collections.Generic.IReadOnlyCollection<NovaCore.Abstractions.Messaging.IDomainEvent!>!
 NovaCore.Abstractions.Entities.Entity.Entity() -> void
 NovaCore.Abstractions.Entities.Entity.Raise(NovaCore.Abstractions.Messaging.IDomainEvent! domainEvent) -> void
+NovaCore.Abstractions.Entities.Entity.RemoveDomainEvents(System.Collections.Generic.IReadOnlyCollection<NovaCore.Abstractions.Messaging.IDomainEvent!>! domainEvents) -> void
 NovaCore.Abstractions.Entities.Entity<TId>
 NovaCore.Abstractions.Entities.Entity<TId>.Entity() -> void
 NovaCore.Abstractions.Entities.Entity<TId>.Entity(TId id) -> void

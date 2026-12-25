@@ -103,6 +103,7 @@ public sealed class TenantDirectory
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(subject);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(subject.Length, TenantMembership.MaxSubjectLength, nameof(subject));
+        ThrowIfNul(subject, nameof(subject));
         ArgumentNullException.ThrowIfNull(roles);
 
         if (roles.FirstOrDefault(role => !options.Value.Roles.ContainsKey(role)) is { } unknown)
@@ -151,6 +152,8 @@ public sealed class TenantDirectory
     public async Task<Result> RemoveMemberAsync(Guid tenantId, string subject, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(subject);
+        if (HasNul(subject))
+            return MemberNotFound(tenantId, subject);
 
         var removed = await store.Memberships
             .Where(membership => membership.TenantId == tenantId && membership.Subject == subject)
@@ -167,8 +170,7 @@ public sealed class TenantDirectory
         await cache.RemovePermissionsAsync(subject, cancellationToken).ConfigureAwait(false);
         return removed > 0
             ? Result.Success()
-            : Result.Failure(Error.NotFound(
-                "tenant.member_not_found", $"'{subject}' is not a member of tenant '{tenantId}'."));
+            : MemberNotFound(tenantId, subject);
     }
 
     /// <summary>
@@ -207,6 +209,8 @@ public sealed class TenantDirectory
     public async Task<TenantMember?> MemberAsync(Guid tenantId, string subject, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(subject);
+        if (HasNul(subject))
+            return null;
 
         return await store.Memberships
             .Where(membership => membership.TenantId == tenantId && membership.Subject == subject)
@@ -226,6 +230,8 @@ public sealed class TenantDirectory
     public async Task<IReadOnlyList<TenantMembershipSummary>> TenantsOfAsync(string subject, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(subject);
+        if (HasNul(subject))
+            return [];
 
         // Ordered before the record is made: EF translates a member of an anonymous type, not of a record's constructor.
         return await store.Memberships
@@ -253,6 +259,8 @@ public sealed class TenantDirectory
     public async Task<IReadOnlyList<TenantMembershipDetails>> MembershipsOfAsync(string subject, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(subject);
+        if (HasNul(subject))
+            return [];
 
         return await store.Memberships
             .Where(membership => membership.Subject == subject)
@@ -396,7 +404,21 @@ public sealed class TenantDirectory
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(name.Length, Tenant.MaxNameLength, nameof(name));
+        ThrowIfNul(name, nameof(name));
     }
+
+    // PostgreSQL's text can't hold a NUL and fails the statement; another database would store it. Refused on each, so no
+    // membership has such a subject, and a question about one is answered without the database.
+    private static void ThrowIfNul(string value, string parameterName)
+    {
+        if (HasNul(value))
+            throw new ArgumentException("The value contains a NUL character.", parameterName);
+    }
+
+    private static bool HasNul(string value) => value.Contains('\0', StringComparison.Ordinal);
+
+    private static Result MemberNotFound(Guid tenantId, string subject) =>
+        Result.Failure(Error.NotFound("tenant.member_not_found", $"'{subject}' is not a member of tenant '{tenantId}'."));
 
     private static Result NotFound(Guid tenantId) =>
         Result.Failure(Error.NotFound("tenant.not_found", $"Tenant '{tenantId}' was not found."));

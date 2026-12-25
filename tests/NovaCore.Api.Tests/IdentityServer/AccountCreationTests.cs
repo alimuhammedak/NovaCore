@@ -196,6 +196,25 @@ public sealed partial class AccountCreationTests(InvitationTests.Fixture fixture
         Assert.Single(AuditOf("account_created", id));
     }
 
+    // Pre-account hijacking (S-1, R-155) in the same instant: whichever registration inserts the account, nobody has proven
+    // the address, so neither password may end up behind the winner's confirmation link.
+    [Fact]
+    public async Task Two_registrations_of_one_new_address_at_once_leave_neither_password()
+    {
+        const string email = "registered-race@novacore.test";
+        using var client = _host.CreateClient();
+
+        fixture.Creations.Arm(2);
+        var answers = await Task.WhenAll(new[] { Password, NewPassword }.Select(password =>
+            client.PostAsJsonAsync(new Uri("/api/v1/auth/register", UriKind.Relative), new { email, password }, Cancellation)));
+
+        Assert.All(answers, answer => Assert.Equal(HttpStatusCode.OK, answer.StatusCode));
+        Assert.Equal(await answers[0].Content.ReadAsStringAsync(Cancellation), await answers[1].Content.ReadAsStringAsync(Cancellation));
+        Assert.Null((await SnapshotAsync(email)).PasswordHash);
+        Assert.Single(await EmailsToAsync(email, "after-registered-race@novacore.test"),
+            message => string.Equals(message.Subject, "Set your password", StringComparison.Ordinal));
+    }
+
     // S-1, S-2: what anyone can ask for the address before the invitation. The answers are a new address's, the account
     // stays without a password and unconfirmed, and the only email is the link that lets the mailbox set the password.
     [Fact]

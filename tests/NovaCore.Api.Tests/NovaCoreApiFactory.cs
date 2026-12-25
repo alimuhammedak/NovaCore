@@ -81,6 +81,9 @@ public class NovaCoreApiFactory : ApiFactory
 
     protected override void Dispose(bool disposing)
     {
+        // The host first: it uses the databases until it has stopped.
+        base.Dispose(disposing);
+
         if (disposing)
         {
             _identityDatabase.Dispose();
@@ -88,8 +91,6 @@ public class NovaCoreApiFactory : ApiFactory
             _paymentsDatabase.Dispose();
             _tenancyDatabase.Dispose();
         }
-
-        base.Dispose(disposing);
     }
 
     // No pooling: a pooled connection would keep the database alive after the factory closes this one.

@@ -136,11 +136,13 @@ internal static class AdminEndpoints
         string role,
         UserManager<ApplicationUser> users,
         RoleManager<ApplicationRole> roles,
+        IdentityServerDbContext store,
         ICurrentUser currentUser,
         HybridCache cache,
         IOpenIddictTokenManager tokens,
         IOpenIddictAuthorizationManager authorizations,
-        SecurityAuditLogger audit)
+        SecurityAuditLogger audit,
+        CancellationToken cancellationToken)
     {
         if (!currentUser.HasPermission(IdentityPermissions.RolesManage) && await GrantsIdentityPermissionsAsync(roles, role))
             return TypedResults.Forbid();
@@ -151,21 +153,54 @@ internal static class AdminEndpoints
 
         if (await users.IsInRoleAsync(user, role))
         {
-            // Without an administrator nobody could grant the role again, short of editing the database. Only a member with
-            // two-factor authentication has the role in effect (IdentityPermissionResolver), so one of them must remain.
-            if (IsAdministrator(roles, role) && !(await users.GetUsersInRoleAsync(IdentityRoles.Administrator))
-                    .Any(member => member.Id != user.Id && member.TwoFactorEnabled))
-                return TypedResults.Conflict(new MessageResponse("The last administrator keeps the role."));
-
-            // Lost to a concurrent write of the account, the role is still there: nothing else of the change may happen.
-            if (!(await users.RemoveFromRoleAsync(user, role)).Succeeded)
-                return TypedResults.Conflict(new MessageResponse("The account was changed by another request, so the role wasn't removed. Try again."));
+            // Refused, the role is still there: nothing else of the change may happen.
+            var refusal = IsAdministrator(roles, role)
+                ? await RemoveAdministratorAsync(user, users, store, roles.NormalizeKey(role), cancellationToken)
+                : await RemoveFromRoleAsync(user, role, users);
+            if (refusal is not null)
+                return TypedResults.Conflict(new MessageResponse(refusal));
 
             await RoleChangedAsync(user, cache, tokens, authorizations);
             audit.RoleRemoved(user.Id, role, currentUser.UserId);
         }
 
         return TypedResults.NoContent();
+    }
+
+    // Why the role wasn't removed, or null when it was: the save lost to a concurrent write of the account.
+    private static async Task<string?> RemoveFromRoleAsync(ApplicationUser user, string role, UserManager<ApplicationUser> users) =>
+        (await users.RemoveFromRoleAsync(user, role)).Succeeded
+            ? null
+            : "The account was changed by another request, so the role wasn't removed. Try again.";
+
+    // Without an administrator nobody could grant the role again, short of editing the database. Only a member with
+    // two-factor authentication has the role in effect (IdentityPermissionResolver), so one of them must remain. The check
+    // and the removal are one transaction that first locks the role's row, by an update that changes nothing: of two
+    // administrators removed at once, the second waits and then sees the first one gone.
+    private static async Task<string?> RemoveAdministratorAsync(
+        ApplicationUser user, UserManager<ApplicationUser> users, IdentityServerDbContext store, string? roleName, CancellationToken cancellationToken)
+    {
+        // A transaction of our own runs inside the execution strategy. Its replay ends in a refusal, like the invitation's
+        // (docs/plan/RESEARCH.md R-139).
+        var strategy = store.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
+        {
+            // Disposed without a commit, it rolls back.
+            await using var transaction = await store.Database.BeginTransactionAsync(cancellationToken);
+
+            await store.Roles.Where(role => role.NormalizedName == roleName)
+                .ExecuteUpdateAsync(set => set.SetProperty(role => role.ConcurrencyStamp, role => role.ConcurrencyStamp), cancellationToken);
+            var anotherRemains = await store.UserRoles.AnyAsync(member => member.UserId != user.Id
+                && store.Roles.Any(role => role.Id == member.RoleId && role.NormalizedName == roleName)
+                && store.Users.Any(account => account.Id == member.UserId && account.TwoFactorEnabled), cancellationToken);
+            if (!anotherRemains)
+                return "The last administrator keeps the role.";
+
+            var refusal = await RemoveFromRoleAsync(user, IdentityRoles.Administrator, users);
+            if (refusal is null)
+                await transaction.CommitAsync(cancellationToken);
+            return refusal;
+        });
     }
 
     // A role that grants any of the identity provider's own permissions is identity:roles:manage's to hand out or take

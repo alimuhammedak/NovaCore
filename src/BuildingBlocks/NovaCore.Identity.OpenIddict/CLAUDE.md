@@ -61,12 +61,14 @@ over, plus the provider's own. Design sources: OWASP Authentication / Password S
   (S-1, R-155): a registration with another password for an unconfirmed account removes the account's password (the
   stamp renews, so every confirmation link sent so far dies) and emails a `/account/reset-password` link, which sets
   the password and confirms the address in one step, like an invitation; the same password again, or a confirmed
-  account, changes nothing. Never let a confirmation link activate a password the mailbox's owner didn't set.
+  account, changes nothing. Two registrations of a new address at once settle the same way: the one whose insert loses
+  removes the winner's password, without comparing the two (a second hash would show in the answer's time that the address
+  was new). A removal lost to another write is repeated, unless that write confirmed the account. Never let a confirmation link activate a password the mailbox's owner didn't set.
   Resending the confirmation answers every address alike and emails only an unconfirmed account with a password; an
   account without one (invited, or a repeated registration's) is confirmed only together with setting its password,
   so `confirm-email` refuses it too and nobody can turn a pending invitation into `invitation.account_exists` (S-2). The password reset form answers every address alike and emails only a confirmed
   account; the reset page answers an unknown account, and an unconfirmed one with a password, like a bad token (R-084);
-  an unconfirmed one without a password is confirmed when the page sets its password (S-1). Those three never wait
+  an unconfirmed one without a password is confirmed when the page sets its password, in the same save (S-1). Those three never wait
   for the mail server: they queue the email (`EmailQueue`, a bounded in-memory channel read by a `BackgroundService`
   that sends through the host's `IEmailSender`, one at a time), so the response time doesn't reveal the account either
   (F6b.6a, R-105, ASVS 6.3.8). A queued email is lost if the process stops; a failed send is logged without the address
@@ -117,7 +119,8 @@ over, plus the provider's own. Design sources: OWASP Authentication / Password S
   `administrator` is the same role), or any role whose permission claims include an `identity:*` one, also needs
   `identity:roles:manage`: `identity:users:manage` alone would let its holder make themselves an administrator, directly
   or through a product's role that holds `identity:roles:manage` (S-4). The last member with two-factor authentication (the only kind the role
-  counts for) keeps the role (409). The seed gives the User role the
+  counts for) keeps the role (409): the check and the removal are one transaction that first locks the role's row with an
+  update that changes nothing, so two administrators removed at once can't both go. The seed gives the User role the
   `Identity:Seed:UserPermissions` list (D-047, D-053 (7)), never a naming rule; the list is checked on start: declared
   by a module, no `identity:*`. Anything else that changes what the
   resolver returns for a user must drop the cache the same way (the 2FA endpoints do).
@@ -167,8 +170,10 @@ over, plus the provider's own. Design sources: OWASP Authentication / Password S
   finds no account for an address with a NUL, which PostgreSQL refuses in a parameter. `/2fa/enable` saves
   the recovery codes before it turns 2FA on, `/2fa/disable` turns it off and replaces the key in one save, so neither
   stops halfway. Ignored on purpose: a lost reset of the failed-access count (it stays, the stricter side).
-  The seed creates the administrator and gives the role in one transaction, so a failure leaves no account that the next
-  start would skip; an account that already has `AdminEmail` never gets the role (anyone may have registered it).
+  A new account and its first role are one save (`NewAccounts.CreateInRoleAsync`: registration, an invitation, the seeded
+  administrator), so no failure leaves an account without its role; an account that already has `AdminEmail` never gets the
+  role (anyone may have registered it). The seed runs up to five times, each in a scope of its own: of two instances that
+  start together, the one whose save loses goes on with what the other stored (event 49, a warning).
 - **What follows a saved change isn't cancelled:** `RevokeSessionsAsync` and the permission cache's eviction after it take
   no request token, so a client that leaves after a password, two-factor, role or "sign out everywhere" save doesn't keep
   the old sessions alive (`AbortedRequestTests`).

@@ -64,7 +64,6 @@ public static class IdentityServerHostingExtensions
         // Public with an internal constructor (Y-23): the options type behind it is internal.
         services.AddScoped(provider => new AccountInvitations(
             provider.GetRequiredService<UserManager<ApplicationUser>>(),
-            provider.GetRequiredService<RoleManager<ApplicationRole>>(),
             provider.GetRequiredService<IdentityServerDbContext>(),
             provider.GetRequiredService<EmailQueue>(),
             provider.GetRequiredService<IOptions<JwtOptions>>(),

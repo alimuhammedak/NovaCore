@@ -119,10 +119,11 @@ public abstract class ApiFactory : WebApplicationFactory<Program>
 
     protected override void Dispose(bool disposing)
     {
+        // The host first: its bearer authentication reads the provider's metadata and keys until it has stopped.
+        base.Dispose(disposing);
+
         if (disposing)
             IdentityProvider.Dispose();
-
-        base.Dispose(disposing);
     }
 
     private sealed class GrantingPermissionResolver(IReadOnlyDictionary<string, string[]> grants) : IPermissionResolver

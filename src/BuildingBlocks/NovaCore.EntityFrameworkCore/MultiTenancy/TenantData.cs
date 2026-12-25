@@ -17,6 +17,9 @@ namespace NovaCore.EntityFrameworkCore.MultiTenancy;
 /// <item>Each context is deleted from in a scope of its own that works in the tenant, so the tenant filter keeps every
 /// other tenant's rows out of reach (the module's own filters are off: a row they hide is the tenant's too), and in one transaction: a context's rows go together or not at all. The contexts don't
 /// share a transaction; a call that failed half way deletes the rest when repeated.</item>
+/// <item>The tenant's outbox messages go first, in every context: one still waiting in a module would otherwise run its
+/// handler after another module's rows are gone, and the handler may write there. A handler that is already running when
+/// the deletion starts isn't stopped.</item>
 /// <item>A dependent goes before its principal (Microsoft: "deleting dependents before a principal"), so a relationship
 /// between tenant entities needs no cascade in the database. A row of another type that points at a tenant row blocks the
 /// deletion unless its foreign key cascades.</item>
@@ -46,23 +49,36 @@ public sealed class TenantData
     {
         ArgumentOutOfRangeException.ThrowIfEqual(tenantId, Guid.Empty);
 
+        await InEveryContextAsync(tenantId, context => DeleteMessagesAsync(context, tenantId, cancellationToken)).ConfigureAwait(false);
+        await InEveryContextAsync(tenantId, context => DeleteFromAsync(context, tenantId, cancellationToken)).ConfigureAwait(false);
+    }
+
+    private async Task InEveryContextAsync(Guid tenantId, Func<DbContext, Task> delete)
+    {
         foreach (var descriptor in contexts)
         {
             var scope = scopeFactory.CreateAsyncScope();
             await using (scope.ConfigureAwait(false))
             {
                 scope.ServiceProvider.GetRequiredService<TenantContext>().Use(tenantId);
-                var context = (DbContext)scope.ServiceProvider.GetRequiredService(descriptor.ContextType);
-                await DeleteFromAsync(context, tenantId, cancellationToken).ConfigureAwait(false);
+                await delete((DbContext)scope.ServiceProvider.GetRequiredService(descriptor.ContextType)).ConfigureAwait(false);
             }
         }
     }
 
+    private static Task DeleteMessagesAsync(DbContext context, Guid tenantId, CancellationToken cancellationToken) =>
+        HasOutbox(context)
+            ? context.Set<OutboxMessage>()
+                .Where(message => message.TenantId == tenantId)
+                .ExecuteDeleteAsync(cancellationToken)
+            : Task.CompletedTask;
+
+    private static bool HasOutbox(DbContext context) => context.Model.FindEntityType(typeof(OutboxMessage)) is not null;
+
     private static async Task DeleteFromAsync(DbContext context, Guid tenantId, CancellationToken cancellationToken)
     {
         var tenantTypes = InDeletionOrder(context.Model);
-        var hasOutbox = context.Model.FindEntityType(typeof(OutboxMessage)) is not null;
-        if (tenantTypes.Count == 0 && !hasOutbox)
+        if (tenantTypes.Count == 0 && !HasOutbox(context))
             return;
 
         // A transaction of our own runs inside the execution strategy, so a retrying strategy retries all of it.
@@ -77,13 +93,8 @@ public sealed class TenantData
                     await DeleteRowsOfAsync(entityType, context, cancellationToken).ConfigureAwait(false);
                 }
 
-                if (hasOutbox)
-                {
-                    await context.Set<OutboxMessage>()
-                        .Where(message => message.TenantId == tenantId)
-                        .ExecuteDeleteAsync(cancellationToken)
-                        .ConfigureAwait(false);
-                }
+                // Again: a handler that was running may have saved an event since the first pass.
+                await DeleteMessagesAsync(context, tenantId, cancellationToken).ConfigureAwait(false);
 
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             }

@@ -136,6 +136,10 @@ internal static class PasswordResetPage
         if (!confirmed && await users.HasPasswordAsync(user))
             return HtmlPage.Message("Reset your password", InvalidLink);
 
+        // One save writes the password and the confirmation: a password without it would make every later use of the link
+        // invalid (the check above).
+        if (!confirmed)
+            user.EmailConfirmed = true;
         // The token is checked before the password policy, so a policy error means the link is still good.
         var result = await users.ResetPasswordAsync(user, decoded, password);
         if (!result.Succeeded)
@@ -146,13 +150,7 @@ internal static class PasswordResetPage
         }
 
         if (!confirmed)
-        {
-            var emailConfirmed = await users.ConfirmEmailAsync(user, await users.GenerateEmailConfirmationTokenAsync(user));
-            if (!emailConfirmed.Succeeded)
-                throw new InvalidOperationException("Confirming the address after its password was set failed: "
-                                                    + string.Join(", ", emailConfirmed.Errors.Select(error => error.Code)));
             audit.EmailConfirmed(user.Id);
-        }
 
         // ResetPasswordAsync renewed the security stamp: the link can't be used again and the provider's sign-in cookie
         // ends. The refresh tokens go too, since a reset may follow a compromise.

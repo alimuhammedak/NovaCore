@@ -40,7 +40,6 @@ public sealed class AccountInvitations
         "invitation.invalid_display_name", $"The display name is longer than {ApplicationUser.MaxDisplayNameLength} characters or holds a NUL character.");
 
     private readonly UserManager<ApplicationUser> _users;
-    private readonly RoleManager<ApplicationRole> _roles;
     private readonly IdentityServerDbContext _store;
     private readonly EmailQueue _emails;
     private readonly JwtOptions _jwt;
@@ -51,7 +50,6 @@ public sealed class AccountInvitations
 
     internal AccountInvitations(
         UserManager<ApplicationUser> users,
-        RoleManager<ApplicationRole> roles,
         IdentityServerDbContext store,
         EmailQueue emails,
         IOptions<JwtOptions> jwt,
@@ -61,7 +59,6 @@ public sealed class AccountInvitations
         ICurrentUser currentUser)
     {
         _users = users;
-        _roles = roles;
         _store = store;
         _emails = emails;
         _jwt = jwt.Value;
@@ -273,7 +270,8 @@ public sealed class AccountInvitations
             DisplayName = displayName,
             CreatedAtUtc = _timeProvider.GetUtcNow()
         };
-        var created = await _users.CreateAsync(user);
+        // Like registration: with the seed's User role when it exists (AccountEndpoints.Register).
+        var created = await _users.CreateInRoleAsync(_store, user, password: null, IdentityRoles.User);
         if (!created.Succeeded)
         {
             if (!created.Errors.Any(error => error.Code is nameof(IdentityErrorDescriber.DuplicateEmail) or nameof(IdentityErrorDescriber.DuplicateUserName)))
@@ -286,9 +284,6 @@ public sealed class AccountInvitations
                 : Result.Failure<(ApplicationUser, bool)>(AddressTaken);
         }
 
-        // Like registration: the seed's User role when it exists (AccountEndpoints.Register).
-        if (await _roles.RoleExistsAsync(IdentityRoles.User))
-            await _users.AddToRoleAsync(user, IdentityRoles.User);
         return Result.Success((user, true));
     }
 

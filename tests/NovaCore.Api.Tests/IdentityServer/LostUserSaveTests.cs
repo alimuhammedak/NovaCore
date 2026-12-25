@@ -1,9 +1,11 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -34,6 +36,10 @@ public sealed class LostUserSaveTests(LostUserSaveTests.Fixture fixture) : IClas
 
         public RoleGrantRace RoleGrants { get; } = new();
 
+        public BeforeSaveRace PasswordSaves { get; } = new(entry =>
+            entry is { State: EntityState.Modified, Entity: ApplicationUser }
+            && !Equals(entry.Property(nameof(ApplicationUser.PasswordHash)).OriginalValue, entry.Property(nameof(ApplicationUser.PasswordHash)).CurrentValue));
+
         public RefusingUserValidator Validator { get; } = new();
 
         public LogCapture Log { get; } = new();
@@ -43,7 +49,7 @@ public sealed class LostUserSaveTests(LostUserSaveTests.Fixture fixture) : IClas
             base.Configure(builder);
             builder.Logging.AddProvider(Log);
             builder.Services.AddSingleton<IUserValidator<ApplicationUser>>(Validator);
-            builder.Services.ConfigureDbContext<IdentityServerDbContext>(options => options.AddInterceptors(Writes, TokenWrites, RoleGrants));
+            builder.Services.ConfigureDbContext<IdentityServerDbContext>(options => options.AddInterceptors(Writes, TokenWrites, RoleGrants, PasswordSaves));
         }
     }
 
@@ -70,35 +76,115 @@ public sealed class LostUserSaveTests(LostUserSaveTests.Fixture fixture) : IClas
         Assert.False(await ReadAsync(user.Id, (users, account) => users.IsInRoleAsync(account, "User")));
     }
 
-    // Nobody gives the account the role later, so a lost save would leave it without the User role's permissions for good.
-    // The other request may be one that gives the same role.
+    // Nobody gives the account the role later, so an account stored before its role (a process that stops in between, a lost
+    // save) would stay without the User role's permissions for good.
     [Theory]
-    [InlineData("register", false)]
-    [InlineData("register", true)]
-    [InlineData("invite", false)]
-    [InlineData("invite", true)]
-    public async Task A_new_account_has_the_User_role_although_its_save_was_lost(string how, bool competitorGivesTheRole)
+    [InlineData("register")]
+    [InlineData("invite")]
+    public async Task A_new_account_is_not_stored_before_its_User_role(string how)
     {
-        var email = $"lost-grant-{Guid.NewGuid():N}@novacore.test";
+        var email = $"with-role-{Guid.NewGuid():N}@novacore.test";
+        var storedBeforeTheRole = new List<bool>();
 
-        fixture.RoleGrants.Arm(id => ChangeAsync(id, (users, account) =>
-            competitorGivesTheRole ? users.AddToRoleAsync(account, "User") : users.UpdateAsync(account)));
+        fixture.RoleGrants.Arm(async id =>
+        {
+            await using var scope = _host.Services.CreateAsyncScope();
+            storedBeforeTheRole.Add(await scope.ServiceProvider.GetRequiredService<IdentityServerDbContext>().Users
+                .AnyAsync(account => account.Id == id, TestContext.Current.CancellationToken));
+        });
         await OpenAccountAsync(how, email);
 
+        Assert.Equal([false], storedBeforeTheRole);
         Assert.Equal(["User"], await RolesAsync(email));
     }
 
-    // The invitation is saved through the context of the lost save, which must not try to save the role again.
+    // The context of the lost save goes on (an invitation of the account, say) and must not try to save the role again.
     [Fact]
-    public async Task An_invitation_goes_out_although_every_save_of_the_role_was_lost()
+    public async Task The_context_can_save_something_else_although_every_save_of_a_role_was_lost()
     {
-        var email = $"lost-grants-{Guid.NewGuid():N}@novacore.test";
+        var user = await _host.CreateUserAsync("lost-grants@novacore.test", Password);
+        await using var scope = _host.Services.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var account = (await users.FindByIdAsync(user.Id.ToString()))!;
 
-        fixture.RoleGrants.Arm(id => ChangeAsync(id, (users, account) => users.UpdateAsync(account)), times: 6);
-        await OpenAccountAsync("invite", email);
+        fixture.RoleGrants.Arm(id => ChangeAsync(id, (others, stored) => others.UpdateAsync(stored)), times: 6);
+        Assert.False((await users.AddToRoleAsync(account, "User")).Succeeded);
+        var invited = await scope.ServiceProvider.GetRequiredService<AccountInvitations>().InviteAsync(user.Email!, TestContext.Current.CancellationToken);
 
-        Assert.Empty(await RolesAsync(email));
+        Assert.True(invited.IsSuccess);
+        Assert.Empty(await RolesAsync(user.Email!));
     }
+
+    // S-1: a removal lost to another write (a wrong guess that counts, say) would leave the first password behind the
+    // confirmation link already sent.
+    [Fact]
+    public async Task A_second_registration_removes_the_first_password_although_its_save_was_lost()
+    {
+        var email = $"lost-removal-{Guid.NewGuid():N}@novacore.test";
+        await OpenAccountAsync("register", email);
+        var id = await IdOfAsync(email);
+
+        fixture.Writes.Arm(id, nameof(ApplicationUser.PasswordHash));
+        var again = await _host.CreateClient().PostAsJsonAsync("/api/v1/auth/register", new { email, password = "another long passphrase" });
+
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        Assert.False(await ReadAsync(id, (users, account) => users.HasPasswordAsync(account)));
+        Assert.Contains(fixture.Log.Messages, message => message.StartsWith($"SECURITY registration_repeated User={id}", StringComparison.Ordinal));
+    }
+
+    // The mailbox confirmed the account in the meantime: its password is the owner's now and stays.
+    [Fact]
+    public async Task A_second_registration_whose_removal_lost_to_the_confirmation_keeps_the_password()
+    {
+        var email = $"lost-to-confirmation-{Guid.NewGuid():N}@novacore.test";
+        await OpenAccountAsync("register", email);
+        var id = await IdOfAsync(email);
+
+        fixture.PasswordSaves.Arm(() => ChangeAsync(id, async (users, account) =>
+            await users.ConfirmEmailAsync(account, await users.GenerateEmailConfirmationTokenAsync(account))));
+        var again = await _host.CreateClient().PostAsJsonAsync("/api/v1/auth/register", new { email, password = "another long passphrase" });
+
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        Assert.True(await ReadAsync(id, (users, account) => users.CheckPasswordAsync(account, Password)));
+        Assert.DoesNotContain(fixture.Log.Messages, message => message.StartsWith($"SECURITY registration_repeated User={id}", StringComparison.Ordinal));
+    }
+
+    // The page that sets an unconfirmed account's first password confirms the address too: both or neither. A password
+    // without the confirmation is refused by every later use of the link.
+    [Fact]
+    public async Task A_password_set_from_the_link_is_not_saved_without_the_confirmation()
+    {
+        var email = $"lost-confirmation-{Guid.NewGuid():N}@novacore.test";
+        await using (var scope = _host.Services.CreateAsyncScope())
+            Assert.True((await scope.ServiceProvider.GetRequiredService<AccountInvitations>()
+                .CreateAccountAsync(email, null, TestContext.Current.CancellationToken)).IsSuccess);
+        var id = await IdOfAsync(email);
+        var token = await ReadAsync(id, (users, account) => users.GeneratePasswordResetTokenAsync(account));
+        var link = new Uri(QueryHelpers.AddQueryString("/account/reset-password", new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["userId"] = id.ToString(),
+            ["token"] = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(token))
+        }), UriKind.Relative);
+        using var flow = new OidcFlow(_host);
+
+        fixture.Writes.Arm(id, nameof(ApplicationUser.EmailConfirmed));
+        using var lost = await SetPasswordAsync(flow, link);
+
+        Assert.Equal(HttpStatusCode.OK, lost.StatusCode);
+        Assert.False(await ReadAsync(id, (users, account) => users.HasPasswordAsync(account)));
+        AssertNotAudited("email_confirmed", id);
+
+        using var set = await SetPasswordAsync(flow, link);
+        Assert.Contains("Password set", await set.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.True(await ReadAsync(id, (_, account) => Task.FromResult(account is { EmailConfirmed: true, PasswordHash: not null })));
+    }
+
+    private static async Task<HttpResponseMessage> SetPasswordAsync(OidcFlow flow, Uri link) =>
+        await flow.SubmitFormAsync(await flow.Browser.GetAsync(link), "/account/reset-password", new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["Password"] = Password,
+            ["ConfirmPassword"] = Password
+        });
 
     [Fact]
     public async Task A_role_an_administrator_gives_is_saved_although_its_first_save_was_lost()
@@ -422,9 +508,17 @@ public sealed class LostUserSaveTests(LostUserSaveTests.Fixture fixture) : IClas
         return authorize.Headers.Location!.ToString().StartsWith(IdentityServerTestHost.RedirectUri, StringComparison.Ordinal);
     }
 
-    private void AssertNotAudited(string securityEvent, ApplicationUser user) =>
+    private void AssertNotAudited(string securityEvent, ApplicationUser user) => AssertNotAudited(securityEvent, user.Id);
+
+    private void AssertNotAudited(string securityEvent, Guid userId) =>
         Assert.DoesNotContain(fixture.Log.Messages, message =>
-            message.StartsWith($"SECURITY {securityEvent} User={user.Id}", StringComparison.Ordinal));
+            message.StartsWith($"SECURITY {securityEvent} User={userId}", StringComparison.Ordinal));
+
+    private async Task<Guid> IdOfAsync(string email)
+    {
+        await using var scope = _host.Services.CreateAsyncScope();
+        return (await scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>().FindByEmailAsync(email))!.Id;
+    }
 
     private async Task ChangeAsync(Guid userId, Func<UserManager<ApplicationUser>, ApplicationUser, Task<IdentityResult>> change) =>
         Assert.True((await ReadAsync(userId, change)).Succeeded);

@@ -32,7 +32,8 @@
 | 10 | ✅ tamam; `v0.2.0` yayımlandı (2026-11-28, kullanıcı onayı, tag PR #57'nin merge commit'i `1db1187` üzerinde, release.yml yeşil, 9 paket GitHub Packages'ta) | `faz/10-surum-0.2.0` (`main`'den, `21a3c7e`) | 2026-11-28 | 2026-11-28 | 2026-11-28 (D-106 (3) ön onayı, PR #50 merge commit'i `9028e20`; CI yeşil) |
 | 0.2.1 bakımı | ✅ merge edildi; ayrıca yayımlanmadı, içeriği 0.3.0 ile çıktı (D-110 (1)) | `bakim/0.2.1` (`main`'den) | 2026-12-24 | 2026-12-24 | 2026-12-24 (kullanıcı isteği, PR #81 merge commit'i `547df5f`; CI yeşil, 838/838) |
 | 11 | ✅ merge ve yayın tamam: `v0.3.0` nuget.org'da | `faz/11-tuketici-parcalari` (`bakim/0.2.1`'den) | 2026-12-24 | 2026-12-24 | 2026-12-25 (kullanıcı isteği, PR #82 merge commit'i `760862f`; CI yeşil, 885/885) |
-| 0.3.1 (gece denetimi, `overnight-2026-12-25.md`) | 🔄 PR #84; yayın kullanıcıda | `feat/overnight-gaps` (`main`'den) | 2026-12-25 | 2026-12-25 | CI yeşil olunca (kullanıcı isteği). Yama numarası kullanıcının kararı: yeni public API de var (`MemberAsync`, `IdentityRoles`), D-089 (1) buna minor der |
+| 0.3.1 (gece denetimi, `overnight-2026-12-25.md`) | ✅ merge edildi; yayın kullanıcıda | `feat/overnight-gaps` (`main`'den) | 2026-12-25 | 2026-12-25 | 2026-12-25 (kullanıcı isteği, PR #84 merge commit'i `27f1eeb`; CI yeşil, 1297/1297). Yama numarası kullanıcının kararı: yeni public API de var, D-089 (1) buna minor der |
+| 0.3.1'in kalan işleri | 🔄 PR #90; CI yeşil olunca merge (kullanıcı isteği) | `bakim/kalan-isler` (`main`'den) | 2026-12-25 | 2026-12-25 | Yayımlanmamış 0.3.1'in içine girer; ayrı sürüm yok |
 
 Durum değerleri: `⏳ başlamadı` · `🔄 devam ediyor` · `⏸ duraklatıldı` (devir notuna bak) · `✅ tamam`
 
@@ -62,9 +63,13 @@ DA-1…DA-12 2026-11-27'de DECISIONS'a işlendi: D-099 (DA-1…6), D-100 (DA-7, 
 
 | İş | Neden | Ne gerekli |
 |---|---|---|
-| Dependabot #52…#56 | 0.2.0'dan sonra açıldı | Sonraki bakımda |
+| 0.3.1'in tag'i ve yayını | Yayın kullanıcının | `v0.3.1`; sonra baseline 0.3.1'e yükselir (`ci.yml`, `release.yml`) |
+| Üç ürün kararı: üretimde sağlık uçları, davet e-postasında kurum adı, audit damgasının kendiliğinden gelmesi | Public API ve davranış kararı | Öneriler devir notunda; cevap gelince yazılır |
+| nuget.org'da 0.2.0'ı "deprecated" işaretlemek; CRM-Nominal ve MeshClick'in 0.3.1'e geçişi | Yayın hesabı ve tüketici repoları kullanıcının | 0.3.1 yayımlanınca |
+| GitHub'da private vulnerability reporting kapalı | Repo ayarı | Settings → Security'den açılır; `SECURITY.md`'nin düğmesi o zaman görünür |
+| `package-policy.json`'daki `protectedPaths` yerelde kaldırılmış durumda | Korumalı dosya, kullanıcı değiştirdi | Koşular bitince geri alınır |
+| Uzak `feat/overnight-gaps` branch'i | Merge edildi, silmek kullanıcının | GitHub'dan silinebilir |
 | `BMD` önek başvurusu (D-048 (1)) | nuget.org hesabı kullanıcının | Yapıldıysa bu satır kalkar; 0.2.0'ın nuget.org'a taşınması bitti (republish koşusu 2026-12-15, yeşil) |
-| 0.2.1 ve 0.3.0'ın tag'i ve yayını (D-110 (5)) | Yayın kullanıcının | Merge'den sonra `v0.2.1`, ardından `v0.3.0`; her yayından sonra baseline yükselir (ci.yml, release.yml) |
 
 ## Adımlar
 
@@ -83,11 +88,12 @@ Yalnız cevabı beklenen sorular. Cevaplanan soru cevabıyla birlikte arşivin "
 
 > Yalnız en son not durur. Yeni not yazılırken bir önceki arşivin "Eski devir notları" bölümünün en üstüne taşınır (D-097).
 
-**2026-12-24, 0.2.1 bakımı ve Faz 11 (0.3.0) yazıldı (kullanıcının isteği, D-110, D-111).** Adımlar arşivin "Adımlar" bölümünde.
+**2026-12-25, 0.3.1'in kalan işleri (kullanıcının isteği), branch `bakim/kalan-isler`.** Madde başına bir commit; ayrıntı commit mesajlarında ve CHANGELOG'da.
 
-- **0.2.1:** OpenIddict 7.10.1 ve nuget.org baseline'ı; PR #81 ile merge edildi, CI'da 838/838, SQL Server ve PostgreSQL dahil.
-- **0.3.0:** beş ekleyici parça; `main`'e PR #82. Bağımsız inceleme engel bulmadı: iki bulgusu (`MembershipsOfAsync` sıralaması, önceden kaydedilmiş hesap uyarısı) düzeltildi. CodeRabbit bu repo'yu otomatik incelemiyor.
-- **Yayın:** `v0.3.0` 2026-12-25'te PR #82'nin merge commit'ine atıldı, kullanıcı onayladı; sekiz paket ve şablon nuget.org'a gönderildi. `v0.2.1` atılmadı: OpenIddict güncellemesi 0.3.0'ın içinde. Baseline ci.yml ve release.yml'de 0.3.0.
-- **Tüketiciler:** CRM-Nominal ve MeshClick'in 0.3.0 geçişi kendi repolarında PR ile yapılır. MeshClick'te yalnız sürüm yükselir; `AccountEmail` ve `CreateAccountAsync` orada henüz kullanılmıyor.
-- **Hook:** kullanıcı bu koşu için `package-policy.json`'dan `protectedPaths`'i yerelde kaldırdı; commit'lenmedi, koşu bitince geri alınır.
+- **Kapanan hatalar:** kayıt sırasında doğan event artık kaybolmuyor; silinen kurumun bekleyen mesajları önce gidiyor; kurum adı ve subject'te NUL reddediliyor; iki yönetici aynı anda kaldırılamıyor; hesap ile rolü, şifre ile onayı tek kayıtta; aynı adrese eşzamanlı iki kayıt ve aynı anda açılan iki host çözüldü (G-35).
+- **Araçlar:** `dotnet ef` düzeldi (kök neden şablon smoke testinin araç önbelleğiydi); Dependabot #85, #86, #88 ve #89 alındı, #87 (dotnet-ef 11) D-102 (9) gereği alınmadı.
+- **`eng/openapi-breaking-accepted.txt`:** üç satır doğruydu; `main`'e girdiği için dosyanın kendi kuralıyla silindi.
+- **Uçtan uca:** Api gerçek SQL Server'da, iki host aynı anda boş veritabanıyla açılarak denendi: kayıt, PKCE, 2FA, roller, davet, şifre sıfırlama, ürün, ödeme, çıkış. Şablondan üretilen projeler gerçek PostgreSQL'de aynı akıştan geçti; çok kurumlu olanda kurum izolasyonu da.
+- **Cevap bekleyen üç ürün kararı ve öneriler:** (1) sağlık uçları üretimde yalnız ayrı bir portta, `HealthChecks:ProbePort` boşsa kapalı: evet; (2) `InviteAsync` ve `AccountEmail`'e isteğe bağlı kurum adı, id'siz: evet; (3) `AddModuleDbContext` audit interceptor'ını kendisi eklesin, eski satır varsa iki kez eklemesin: evet.
+- **Koşuluyla duranlar:** SONRAYA'da, tüketicisi olmayan maddeler (Y-14).
 - Q-40 sürüyor.

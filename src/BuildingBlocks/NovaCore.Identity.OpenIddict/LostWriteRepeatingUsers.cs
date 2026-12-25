@@ -60,12 +60,22 @@ internal sealed class LostWriteRepeatingUsers(
             await users.IsLockedOutAsync(account) ? IdentityResult.Success : await users.CountFailureOnceAsync(account));
 
     /// <summary>
-    /// Gives the account a role. Nobody repeats it for an account created a moment before (registration, an invitation), so
-    /// a lost one would leave the account without the role for good. A role the other request gave meanwhile is enough.
+    /// Gives the account a role. A role the other request gave meanwhile is enough.
     /// </summary>
     public override async Task<IdentityResult> AddToRoleAsync(ApplicationUser user, string role) =>
         await RepeatIfLostAsync(user, await AddToRoleOnceAsync(user, role), async (users, account) =>
             await users.IsInRoleAsync(account, role) ? IdentityResult.Success : await users.AddToRoleOnceAsync(account, role));
+
+    /// <summary>
+    /// Removes the password of an account whose address nobody has confirmed (a repeated registration). A removal lost to
+    /// another write (a wrong guess that counts) would leave the password behind the confirmation link already sent. An
+    /// account confirmed meanwhile keeps its password: that is a success, and <paramref name="user"/> then says confirmed.
+    /// </summary>
+    public async Task<IdentityResult> RemoveUnprovenPasswordAsync(ApplicationUser user) =>
+        await RepeatIfLostAsync(user, await RemovePasswordAsync(user), static async (users, account) =>
+            account.EmailConfirmed || !await users.HasPasswordAsync(account)
+                ? IdentityResult.Success
+                : await users.RemovePasswordAsync(account));
 
     private Task<IdentityResult> AddToRoleOnceAsync(ApplicationUser user, string role) => base.AddToRoleAsync(user, role);
 

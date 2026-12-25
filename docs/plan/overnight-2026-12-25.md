@@ -61,20 +61,7 @@ Düşenler: O-02 (kod iptali zaten geçiriyor), O-03 (hata değil), O-07 (O-06 i
 
 ## Kullanıcıya kalanlar
 
-- `package-policy.json`'daki `protectedPaths` yerelde hâlâ kaldırılmış durumda (PROGRESS devir notu: koşu bitince geri alınır).
-- CRM-Nominal: 0.2.0 değil 0.3.0'a geçmeli. nuget.org'da 0.2.0'ı "deprecated" işaretlemek yayın sahibinin işi.
-- **Ürün kararı isteyen eksikler** (iki tüketici de kendi çözümünü yazmış, G-29):
-  1. Üretimde sağlık uçları (D-022 açık bıraktı): CRM `/health`'i her ortamda herkese açıyor, MeshClick port ile sınırlıyor. Öneri: port ile sınırlı bir probe eklentisi.
-  2. Davet e-postasında kurum bilgisi: `InviteAsync`'e isteğe bağlı bağlam. Güvenlik tercihi: kurumun posta kutusu linki görebilir.
-  3. Audit interceptor'ının `AddModuleDbContext` ile kendiliğinden gelmesi: davranış değişikliği, mevcut satırlar iki kez kaydeder.
-
-- **Branch yalnız bu makinede güncel.** GitHub'daki `feat/overnight-gaps` kopyası 22:22'de kaldı (`44d9e37`): silmek ya da push edip PR açmak kullanıcının kararı. Haftalık CI koşusu ve Dependabot değişiklikleri ancak `main`'e girince çalışır.
-- GitHub'da private vulnerability reporting kapalı: Settings → Security'den açılınca `SECURITY.md`'nin anlattığı düğme görünür.
-- `eng/openapi-breaking-accepted.txt`'e üç satır eklendi (ad ve açıklamada NUL artık 400): gözden geçirilmeli.
-- Bu makinede `dotnet ef` çalışmıyor: `~/.dotnet/toolResolverCache/1/dotnet-ef` silinmiş bir klasörü gösteriyor. Denenmemiş çözüm: o dosyayı silip `dotnet tool restore`.
-- MeshClick'in `AccountLinks.LinkForAsync`'i `UpdateSecurityStampAsync`'in sonucuna bakmıyor: kayıp bir kayıttan sonra gönderdiği link ölü. O-29 bunu paket tarafında kapatır; tüketici yeni sürümü alınca düzelir.
-- PostgreSQL 19 (Dependabot #64) alınmadı: ana sürüm yükseltmesi.
-- Bilerek açık bırakılan: hesap ile rol kaydı arasında süreç çökerse hesap rolsüz kalır; `TenantDirectory`'de kurum adı ve subject'te NUL PostgreSQL'de hata atar; G-35, G-36.
+Bu koşunun açık bıraktığı işler `bakim/kalan-isler` branch'inde kapandı (2026-12-25): `dotnet ef`, accepted dosyasının üç satırı, NUL, hesap ile rolün tek kaydı, G-35. Kullanıcıya kalanlar [PROGRESS.md](PROGRESS.md)'de, koşula bağlı olanlar (G-36, PostgreSQL 19) [SONRAYA-BIRAKILANLAR.md](SONRAYA-BIRAKILANLAR.md)'de.
 
 ## Günlük (UTC)
 

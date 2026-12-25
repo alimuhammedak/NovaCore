@@ -23,6 +23,10 @@ namespace NovaCore.Identity.OpenIddict;
 ///   <item>the configured clients are created or updated to match; clients no longer configured are left alone.</item>
 /// </list>
 /// </summary>
+/// <remarks>
+/// Instances that start together on an empty store seed it at once. The one whose save loses reads the store again and goes
+/// on with what the other wrote, instead of failing to start.
+/// </remarks>
 internal sealed partial class IdentityServerSeeder(
     IServiceProvider serviceProvider,
     IEnumerable<IPermissionDefinitionProvider> permissionProviders,
@@ -30,20 +34,42 @@ internal sealed partial class IdentityServerSeeder(
     TimeProvider timeProvider,
     ILogger<IdentityServerSeeder> logger) : IHostedService
 {
+    /// <summary>
+    /// How often a seed is tried. A lost save means another instance is ahead, so the next try finds more of it done; a save
+    /// that fails for another reason fails every try, and the last one stops the host.
+    /// </summary>
+    private const int MaxTries = 5;
+
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         if (!options.Value.Seed.SeedOnStartup)
             return;
 
-        await using var scope = serviceProvider.CreateAsyncScope();
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                // A scope per try: the context of a lost save still holds its changes.
+                await using var scope = serviceProvider.CreateAsyncScope();
+                await SeedAsync(scope.ServiceProvider, cancellationToken);
+                return;
+            }
+            catch (Exception exception) when (attempt < MaxTries
+                && exception is DbUpdateException or OpenIddictExceptions.ConcurrencyException or OpenIddictExceptions.ValidationException)
+            {
+                LogSeedRepeated(exception, attempt);
+            }
+        }
+    }
 
-        await SeedRolesAsync(scope.ServiceProvider.GetRequiredService<RoleManager<ApplicationRole>>());
-        await SeedAdministratorAsync(
-            scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>(),
-            scope.ServiceProvider.GetRequiredService<IdentityServerDbContext>(),
-            cancellationToken);
+    private async Task SeedAsync(IServiceProvider services, CancellationToken cancellationToken)
+    {
+        var store = services.GetRequiredService<IdentityServerDbContext>();
+        var roles = services.GetRequiredService<RoleManager<ApplicationRole>>();
+        await SeedRolesAsync(roles, store);
+        await SeedAdministratorAsync(services.GetRequiredService<UserManager<ApplicationUser>>(), roles, store);
 
-        var applications = scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>();
+        var applications = services.GetRequiredService<IOpenIddictApplicationManager>();
 
         foreach (var client in options.Value.Clients)
         {
@@ -123,32 +149,40 @@ internal sealed partial class IdentityServerSeeder(
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    private async Task SeedRolesAsync(RoleManager<ApplicationRole> roles)
+    private async Task SeedRolesAsync(RoleManager<ApplicationRole> roles, IdentityServerDbContext store)
     {
         var permissions = permissionProviders
             .SelectMany(provider => provider.GetPermissions())
             .DistinctBy(permission => permission.Name, StringComparer.Ordinal)
             .ToList();
 
-        await EnsureRoleAsync(roles, IdentityRoles.Administrator, "Full administrative access",
+        await EnsureRoleAsync(roles, store, IdentityRoles.Administrator, "Full administrative access",
             permissions.Select(permission => permission.Name));
 
-        await EnsureRoleAsync(roles, IdentityRoles.User, "Standard authenticated user", options.Value.Seed.UserPermissions);
+        await EnsureRoleAsync(roles, store, IdentityRoles.User, "Standard authenticated user", options.Value.Seed.UserPermissions);
     }
 
     // Adds missing permissions to the role; never removes one an administrator granted.
-    private async Task EnsureRoleAsync(RoleManager<ApplicationRole> roles, string name, string description, IEnumerable<string> permissions)
+    private async Task EnsureRoleAsync(
+        RoleManager<ApplicationRole> roles, IdentityServerDbContext store, string name, string description, IEnumerable<string> permissions)
     {
         var role = await roles.FindByNameAsync(name);
         if (role is null)
         {
+            // Saved with its permissions: another instance that finds the role a moment later would add them a second time.
             role = new ApplicationRole(name) { Description = description };
+            store.RoleClaims.AddRange(permissions.Select(permission =>
+                new IdentityRoleClaim<Guid> { RoleId = role.Id, ClaimType = NovaClaims.Permission, ClaimValue = permission }));
             var created = await roles.CreateAsync(role);
             if (!created.Succeeded)
             {
-                LogRoleNotCreated(name, string.Join(", ", created.Errors.Select(error => error.Description)));
-                return;
+                store.ChangeTracker.Clear();
+                // Another instance created it between the lookup and the validation.
+                if (await roles.FindByNameAsync(name) is null)
+                    LogRoleNotCreated(name, string.Join(", ", created.Errors.Select(error => error.Description)));
             }
+
+            return;
         }
 
         var existing = (await roles.GetClaimsAsync(role))
@@ -162,7 +196,7 @@ internal sealed partial class IdentityServerSeeder(
     }
 
     private async Task SeedAdministratorAsync(
-        UserManager<ApplicationUser> users, IdentityServerDbContext store, CancellationToken cancellationToken)
+        UserManager<ApplicationUser> users, RoleManager<ApplicationRole> roles, IdentityServerDbContext store)
     {
         var seed = options.Value.Seed;
         if (string.IsNullOrWhiteSpace(seed.AdminEmail) || string.IsNullOrWhiteSpace(seed.AdminPassword))
@@ -175,30 +209,12 @@ internal sealed partial class IdentityServerSeeder(
         if (await users.FindByEmailAsync(seed.AdminEmail) is not null)
             return;
 
-        // A transaction of our own runs inside the execution strategy, as EF Core requires.
-        var strategy = store.Database.CreateExecutionStrategy();
-        var created = await strategy.ExecuteAsync(() => CreateAdministratorAsync(users, store, seed, cancellationToken));
-        if (created.Succeeded)
+        // An account without the role would stay without it, since the next start finds the address in use.
+        if (!await roles.RoleExistsAsync(IdentityRoles.Administrator))
         {
-            LogAdministratorCreated(seed.AdminEmail);
+            LogAdministratorNotCreated($"there is no role {IdentityRoles.Administrator}");
             return;
         }
-
-        // What the rolled-back attempt left tracked must not go into the clients' saves, which use this context too.
-        store.ChangeTracker.Clear();
-        LogAdministratorNotCreated(string.Join(", ", created.Errors.Select(error => error.Description)));
-    }
-
-    // The account and its role commit together: an account left without the role would stay without it, since the next
-    // start finds the address in use.
-    private async Task<IdentityResult> CreateAdministratorAsync(
-        UserManager<ApplicationUser> users, IdentityServerDbContext store, IdentitySeedOptions seed, CancellationToken cancellationToken)
-    {
-        // The strategy may repeat this after a failure that left the first attempt's rows tracked.
-        store.ChangeTracker.Clear();
-
-        // Disposed without a commit, it rolls back.
-        await using var transaction = await store.Database.BeginTransactionAsync(cancellationToken);
 
         var administrator = new ApplicationUser
         {
@@ -208,13 +224,16 @@ internal sealed partial class IdentityServerSeeder(
             DisplayName = "Administrator",
             CreatedAtUtc = timeProvider.GetUtcNow()
         };
+        var created = await users.CreateInRoleAsync(store, administrator, seed.AdminPassword, IdentityRoles.Administrator);
+        if (created.Succeeded)
+        {
+            LogAdministratorCreated(seed.AdminEmail);
+            return;
+        }
 
-        var created = await users.CreateAsync(administrator, seed.AdminPassword!);
-        if (created.Succeeded)
-            created = await users.AddToRoleAsync(administrator, IdentityRoles.Administrator);
-        if (created.Succeeded)
-            await transaction.CommitAsync(cancellationToken);
-        return created;
+        // Another instance created the account since the lookup above.
+        if (await users.FindByEmailAsync(seed.AdminEmail) is null)
+            LogAdministratorNotCreated(string.Join(", ", created.Errors.Select(error => error.Description)));
     }
 
     private static OpenIddictApplicationDescriptor Describe(IdentityClientOptions client)
@@ -277,4 +296,7 @@ internal sealed partial class IdentityServerSeeder(
 
     [LoggerMessage(EventId = 7, Level = LogLevel.Debug, Message = "Identity seed: client {ClientId} is up to date.")]
     private partial void LogClientUnchanged(string clientId);
+
+    [LoggerMessage(EventId = 49, Level = LogLevel.Warning, Message = "Identity seed: try {Attempt} failed to save, maybe to another instance that seeds at the same time; trying again.")]
+    private partial void LogSeedRepeated(Exception exception, int attempt);
 }

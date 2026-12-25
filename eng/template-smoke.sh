@@ -14,8 +14,8 @@ else
   work="$(mktemp -d)"
   trap 'rm -rf "$work"' EXIT
 fi
-rm -rf "$work/feed" "$work/hive" "$work/packages" "$work/projects"
-mkdir -p "$work/projects"
+rm -rf "$work/feed" "$work/hive" "$work/packages" "$work/cli-home" "$work/projects"
+mkdir -p "$work/cli-home" "$work/projects"
 
 # dotnet on Windows (Git Bash) wants Windows paths in options and environment variables.
 native() { if command -v cygpath > /dev/null; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
@@ -24,6 +24,10 @@ feed="$(native "$work/feed")"
 hive="$(native "$work/hive")"
 # A package cache of its own: the packed packages reuse one version, and a shared cache would keep a stale copy.
 export NUGET_PACKAGES="$(native "$work/packages")"
+# A CLI home of its own too: "dotnet tool restore" records each tool's path in the CLI home. A path into this run's
+# package cache would outlive the run there, every later "dotnet ef" would fail, and a restore doesn't repair the record.
+export DOTNET_CLI_HOME="$(native "$work/cli-home")"
+export DOTNET_GENERATE_ASPNET_CERTIFICATE=false DOTNET_ADD_GLOBAL_TOOLS_TO_PATH=false
 
 echo "== Packing into $feed"
 dotnet pack "$root/NovaCore.slnx" -c Release -o "$feed" --version-suffix smoke
