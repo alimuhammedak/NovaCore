@@ -122,6 +122,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of a second 204. `Todo.IsCompleted` is a concurrency token; no schema change.
 - Outbox: an event an entity raises while its save runs (from another interceptor, say) is no longer dropped. The save
   took every event out of the entity, also one it had not written; that one is written by the next save now.
+- Multi-tenancy: deleting a tenant deletes its outbox messages in every module first. A message still waiting in one
+  module could run its handler after another module's rows were gone and write rows of the deleted tenant there.
 
 ## [0.3.0] - 2026-12-24
 
