@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   provider: a display name or a role to assign with one is a 400, `AccountInvitations.CreateAccountAsync` answers
   `invitation.invalid_display_name`, an email address with one belongs to no account, and an authorization or sign-out
   request with one is `invalid_request`. The OpenAPI document shows the new patterns.
+- `new PaginationRequest()` and `default(PaginationRequest)` are page 1 of the default size, as documented, and equal to
+  `new PaginationRequest(1)`. Both had page and size 0, so the query returned an empty page.
 
 ## [0.3.0] - 2026-12-24
 
