@@ -30,6 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   expired messages is a warning of its own (event 24) and delays nothing.
 - `Serilog.Sinks.Console` 6.1.2 and `Serilog.Sinks.Seq` 9.2.0, the sinks `BMD.NovaCore.Serilog` brings.
 - Template: the generated test project uses xUnit v3 4.0.4.
+- Template: the generated host logs EF Core from Warning up. At Information every SQL statement was logged and exported,
+  the outbox's queries every five seconds included. In an existing project add
+  `"Microsoft.EntityFrameworkCore": "Warning"` to `Logging:LogLevel`.
 - Template: the generated CI also runs every Monday, so an advisory published between two pushes fails it.
 - Template: the generated Dependabot configuration also updates the NuGet packages, weekly and 7 days after a release:
   the `BMD.NovaCore.*` packages together, the minor and patch updates of the others in two groups.
