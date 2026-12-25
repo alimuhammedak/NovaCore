@@ -477,7 +477,10 @@ başarılı bir giriş ya da bağlantılı sıfırlamaya kadar çalışmaz. Her 
 karşılaştırılmaz ve kodu bitirir. Yanlış kod hesabı kilitlemez. Başarı bütün oturumları kapatır, giriş yapmaz. Bağlantılı yol (`/account/forgot-password`) yedek olarak kalır.
 
 **Davet:** ürün kendi ucunda (kendi izniyle) `AccountInvitations.InviteAsync(email)` çağırır (`Result<Guid>`,
-`.ToHttpResult(...)`); dönen `sub` ile üyeliği kendisi ekler (`TenantDirectory.AddMemberAsync(tenant, sub, roles)`). Platformun yöneticileri için
+`.ToHttpResult(...)`); dönen `sub` ile üyeliği kendisi ekler (`TenantDirectory.AddMemberAsync(tenant, sub, roles)`).
+E-postada kurumun adı da geçsin istenirse `InviteAsync(email, tenantName, ct)`: hazır metin adı encode ederek yazar, kendi göndericin onu
+`AccountEmail.TenantName`'den alır. Adı istekten değil kayıtlı kurumdan ver; e-postaya kurumun id'si konmaz. 200 karakteri aşan ya da
+kontrol karakteri içeren ad `invitation.invalid_tenant_name` (400). Platformun yöneticileri için
 `POST /api/v1/admin/invitations` (`identity:invitations:create`). E-postadaki bağlantı `Identity:SignIn:InvitationPath`'i
 (varsayılan `/accept-invitation`) `?token=` ile açar; ekran `POST /api/v1/auth/invitations/status` (`{ token }`) ile
 adresi gösterir, `POST /api/v1/auth/invitations/accept` (`{ token, password }`) ile şifreyi kurar ve e-postayı onaylar.
@@ -1082,7 +1085,7 @@ Keycloak kullanıcıları için bir `IPermissionResolver` kaydeder.
 - **Kendi metninle e-posta:** `IEmailSender`'ın `SendAsync(AccountEmail, CancellationToken)` üyesini uygula. `AccountEmail`
   türü (`AccountEmailKind`: `EmailConfirmation`, `PasswordSetup`, `PasswordResetLink`, `PasswordResetCode`, `Invitation`),
   alıcıyı, hazır İngilizce konu ve HTML'i, ayrıca linki (`Link`, düz URL: HTML'e yazarken encode et) ya da kodu (`Code`)
-  ayrı verir; konu karşılaştırmak ya da HTML'den link ayıklamak gerekmez. Yalnız eski
+  ayrı verir, davette kurumun adını da (`TenantName`, düz metin: encode et); konu karşılaştırmak ya da HTML'den link ayıklamak gerekmez. Yalnız eski
   `SendAsync(toEmail, subject, htmlBody, ...)` üyesini uygulayan gönderici aynı e-postayı almaya devam eder. Başka bir
   göndericiyi saran gönderici iki üyeyi de uygular. `ToString()` yalnız türü yazar; link, kod ve gövde kimlik bilgisidir,
   loglama.

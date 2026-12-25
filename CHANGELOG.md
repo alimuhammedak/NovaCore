@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (liveness), without signing in, on the management port `HealthChecks:ProbePort` only. Without the setting, the
   default, it does nothing. Call it before `UseCoreWeb`, and let the host listen on the port too. The template uses it
   in place of its own `HealthCheckProbeOptions`; a project generated earlier keeps working as it is.
+- Identity provider: `AccountInvitations.InviteAsync(email, tenantName, ct)` names the tenant in the invitation email,
+  encoded; a sender with its own text reads `AccountEmail.TenantName`. The name is not stored and the email never
+  carries the tenant's id. A name over 200 characters or with a control character is refused
+  (`invitation.invalid_tenant_name`) and nobody is invited. `InviteAsync(email, ct)` works as before.
 
 ### Changed
 

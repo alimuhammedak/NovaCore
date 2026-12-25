@@ -221,6 +221,8 @@ over, plus the provider's own. Design sources: OWASP Authentication / Password S
   account's invitation sets no password (`invitation.account_exists`), so an invitation can't take an account over.
   `InviteAsync` returns a `Result<Guid>` (`invitation.invalid_email`, `invitation.address_taken`); an account a
   concurrent request created first is invited, its lost insert reported by the user store as a duplicate (V8-5).
+  The overload with `tenantName` puts that name, never the tenant's id, in the email (`AccountEmail.TenantName`): encoded in
+  the body, not in the subject, no control characters (`invitation.invalid_tenant_name`), not stored.
   The audit event (`invitation_created`) names the invited account and the inviter, the signed-in caller
   (`ICurrentUser`, none outside a request), like a role change does (S-5).
   `CreateAccountAsync` (D-111 (2)) opens the same passwordless, unconfirmed account without an invitation row or an email,
