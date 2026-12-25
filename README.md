@@ -606,7 +606,7 @@ Açılınca tarayıcı **Scalar API arayüzünü** (`/scalar/v1`) açar. Bağlan
 | `/api/v1/auth/2fa/*` | TOTP iki-faktör (setup/enable/disable) |
 | `/api/v1/admin/*` | Kullanıcı/rol/izin yönetimi (permission korumalı) |
 | `/api/v1/products` | Catalog modülü (CRUD, permission korumalı) |
-| `/api/v1/payments` | Payments modülü (Catalog'a contract ve event'lerle bağlı). Ödeme oluşturanındır (`OwnerId` = token'ın `sub`'ı); `GET` çağıranın kendi ödemelerini, `payments:read-all` ile hepsini listeler |
+| `/api/v1/payments` | Payments modülü (Catalog'a contract ve event'lerle bağlı). Ödeme oluşturanındır (`OwnerId` = token'ın `sub`'ı); `GET` çağıranın kendi ödemelerini, `payments:read-all` ile hepsini listeler; `/{id}` tek ödemeyi verir (başkasınınki 404) |
 
 > SQL Server olmadan da uygulama açılır ve `/openapi`, validation/401 kapıları çalışır. `/health` bu durumda
 > `Unhealthy` (503) döner, çünkü modül veritabanlarına ulaşamaz. DB'ye dokunan endpoint'ler düzgün bir
@@ -933,7 +933,8 @@ context'ler ortak bir transaction paylaşmaz. Bu yüzden ödeme ile stok, outbox
 
 Stoğu kesinleştiren kontrol rezervasyondur; `CreatePayment`'taki kontrol yalnızca yaygın durumlara hızlı cevap verir.
 Son birim için gelen iki istek ikisi de 201 alabilir, ama biri sonra Failed olur. Teslimler başarılıysa sonuç iki
-dispatcher turu içinde (yaklaşık 10 sn) `GET /api/v1/payments`'ta görünür; başarısız her teslim bir tur daha ekler.
+dispatcher turu içinde (yaklaşık 10 sn) 201'in `Location`'ında (`GET /api/v1/payments/{id}`) görünür; başarısız her
+teslim bir tur daha ekler.
 
 **Idempotency yok:** `POST /api/v1/payments` bir idempotency anahtarı (`Idempotency-Key`) taşımaz; aynı isteği yeniden
 gönderen istemci ikinci bir ödeme açar. Payments bir referans modüldür, modüller arası akışı gösterir; gerçek bir
@@ -1115,7 +1116,8 @@ Keycloak kullanıcıları için bir `IPermissionResolver` kaydeder.
   bir uç böylece herkese açılmaz (OWASP API5). Anonim olması gereken uç bunu `AllowAnonymous()` ile söyler: kimlik
   sağlayıcının `/connect/*` uçları, giriş ve parola sıfırlama sayfaları, kayıt ve e-posta onayı, health uçları,
   OpenAPI belgesi ve Scalar.
-  Bir sonucu: tanımsız bir yola anonim istek 404 yerine 401 alır.
+  Bir sonucu: anonim istek tanımsız bir yolda 404, anonim bir uçta bile yanlış metotta 405 ve yanlış içerik türünde 415
+  yerine 401 alır (framework bu cevapları yetki meta verisi olmayan kendi ucuyla verir).
 - `RequirePermissionAttribute` (`AuthorizeAttribute` + `IAuthorizationRequirementData`) kendi `PermissionRequirement`'ını
   taşır, `PermissionAuthorizationHandler` onu denetler. Özel policy provider ya da izin başına bir named policy yok.
   Kullanım: `endpoint.RequirePermission("catalog:products:create")` veya handler'da `[RequirePermission(...)]`.

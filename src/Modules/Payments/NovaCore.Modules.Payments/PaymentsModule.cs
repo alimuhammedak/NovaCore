@@ -48,6 +48,7 @@ public sealed class PaymentsModule : IModule
 
         CreatePayment.Map(group);
         GetPayments.Map(group);
+        GetPaymentById.Map(group);
 
         return endpoints;
     }

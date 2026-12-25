@@ -57,6 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one does. It was skipped, so its rows stayed in the database although `TenantDirectory.DeleteAsync` reported success.
 - Reference modules: a payment whose amount (price times quantity) the `decimal(18,2)` column can't hold is a 400
   (`payment.amount_too_large`) instead of a 500 on SQL Server.
+- Reference modules: the `Location` of a created payment, `GET /api/v1/payments/{id}`, exists; it was a 404, so a caller
+  could read the outcome only from the list. Somebody else's payment is a 404 without `payments:read-all`.
 - Reference modules: `GET /api/v1/products?search=` takes `%`, `_` and `[` as text, not as wildcards.
 - Reference modules: products with the same name and payments of the same moment keep one order, so a page no longer
   repeats or skips one.
