@@ -29,6 +29,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Outbox dispatcher: on PostgreSQL a handler's exception whose message held a NUL or half a surrogate pair (also one the
   2000-character cut left) couldn't be recorded, so its message was tried forever and blocked every later one of the
   module. The recorded text now drops NULs and replaces lone halves with U+FFFD.
+- A NUL character in a request is no longer a 500 on PostgreSQL, which can't store or look up one. Reference modules and
+  the template: a name, description or title with one is a 400, and a product search for one finds nothing. Identity
+  provider: a display name or a role to assign with one is a 400, `AccountInvitations.CreateAccountAsync` answers
+  `invitation.invalid_display_name`, an email address with one belongs to no account, and an authorization or sign-out
+  request with one is `invalid_request`. The OpenAPI document shows the new patterns.
 
 ## [0.3.0] - 2026-12-24
 

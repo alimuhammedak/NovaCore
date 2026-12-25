@@ -102,3 +102,7 @@ PUT /api/v1/products/{id} the `name` request property's minLength was set to `1`
 PUT /api/v1/products/{id} the `price` request property's exclusiveMinimum was set to `0.00`
 PUT /api/v1/products/{id} the `stock` request property's max was set to `2147483647.00`
 PUT /api/v1/products/{id} the `stock` request property's min was set to `0.00`
+# A NUL character is refused with a 400 (PostgreSQL can't store one: it was a 500 there).
+POST /api/v1/auth/register added the pattern `^[^\u0000]*$` to the request property `displayName`
+POST /api/v1/products added the pattern `^[^\u0000]*$` to the request property `description`
+PUT /api/v1/products/{id} added the pattern `^[^\u0000]*$` to the request property `description`

@@ -484,7 +484,7 @@ daveti yapanın (ucu çağıran oturum açmış kullanıcı, `ICurrentUser`) id'
 **Davetsiz hesap açma:** `AccountInvitations.CreateAccountAsync(email, displayName, ct)` yalnız hesabı açar: şifresiz, onaysız,
 `User` rolüyle; davet satırı ve e-posta yoktur, daveti ürün hazır olunca `InviteAsync` gönderir. Adresin hesabı varsa onun
 id'sini döner ve adı dahil hiçbir şeyini değiştirmez; eşzamanlı iki çağrı tek hesap açar. Hatalar davetinkiyle aynıdır,
-ayrıca 128 karakteri aşan ad `invitation.invalid_display_name` (400). Açılan hesap `SECURITY account_created` olarak denetim
+ayrıca 128 karakteri aşan ya da NUL karakteri içeren ad `invitation.invalid_display_name` (400). Açılan hesap `SECURITY account_created` olarak denetim
 kaydına girer (hesabın ve açanın id'si). Yetkiyi çağıran uç denetler. Davetten önce hesaba kimse giremez: onay yeniden
 istenemez, şifre yenileme e-postası gitmez. Kayıt açıksa adrese yapılan bir kayıt, davetli hesaptaki gibi posta kutusuna
 şifre kurma bağlantısı yollar; adresin sahibi davetten önce girebilir, bu yüzden id'ye yalnız o kişinin hemen
@@ -882,7 +882,9 @@ handler'ın düz `IResult` dönmediğini doğrular.
 
 Validation, .NET 10'un yerleşik Minimal API validation'ıdır. Kurallar request record'unun özelliklerindeki
 DataAnnotations'tır (`[property: Required, MaxLength(200)] string Name`). `property:` hedefi şart: OpenAPI belgesi
-attribute'u yalnız özellikte okur (`maxLength`, `minLength`, `minimum`), parametredeki attribute şemaya girmez (S-16). Hazır bir attribute'un ifade edemediği kural, tek bir
+attribute'u yalnız özellikte okur (`maxLength`, `minLength`, `minimum`), parametredeki attribute şemaya girmez (S-16).
+PostgreSQL metinde NUL (U+0000) saklayamaz ve 500'e yol açar; veritabanına giden metin alanı onu `[RegularExpression]` ile
+reddeder (`ProductConfiguration.TextPattern`). Hazır bir attribute'un ifade edemediği kural, tek bir
 değer için özel bir `ValidationAttribute`'tur (ör. `CreatePayment`'taki `NotEmpty`), birden çok özellik için
 `IValidatableObject`'tir. Geçersiz istek handler'a ulaşmadan 400 validation ProblemDetails alır (`errors` alan adına
 göre). Modül `services.AddValidation()` çağırmazsa hiçbir şey doğrulanmaz ve bir hata da oluşmaz. Bu yüzden

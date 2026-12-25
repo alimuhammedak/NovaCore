@@ -12,7 +12,9 @@ namespace NovaCore.Identity.OpenIddict;
 public sealed record RegisterRequest(
     [property: Required, EmailAddress, MaxLength(EmailRecipientLimit.MaxAddressLength)] string Email,
     [property: Required, Length(15, 128)] string Password,
-    [property: MaxLength(ApplicationUser.MaxDisplayNameLength)] string? DisplayName);
+    [property: MaxLength(ApplicationUser.MaxDisplayNameLength)]
+    [property: RegularExpression(@"^[^\u0000]*$", ErrorMessage = "The field {0} must not contain a NUL character.")]
+    string? DisplayName);
 
 /// <summary>The body of <c>POST /api/v1/auth/resend-confirmation-email</c>.</summary>
 /// <param name="Email">The address the account registered with.</param>
@@ -34,7 +36,12 @@ public sealed record ChangePasswordRequest([property: Required] string CurrentPa
 
 /// <summary>The body of <c>POST /api/v1/admin/users/{userId}/roles</c>.</summary>
 /// <param name="Role">The name of an existing role.</param>
-public sealed record AssignRoleRequest([property: Required, MaxLength(256)] string Role);
+public sealed record AssignRoleRequest(
+    // No NUL, which PostgreSQL refuses in a parameter, and a character that isn't whitespace: the OpenAPI document shows this
+    // pattern in place of the one it has for [Required].
+    [property: Required, MaxLength(256)]
+    [property: RegularExpression(@"^[\s\u0085]*[^\s\u0000\u0085][^\u0000]*$", ErrorMessage = "The field {0} must not contain a NUL character.")]
+    string Role);
 
 /// <summary>The body of <c>POST /api/v1/auth/session/login</c>: the password step of a project's own sign-in screen.</summary>
 /// <param name="Email">The account's email address.</param>

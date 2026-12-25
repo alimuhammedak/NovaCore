@@ -222,6 +222,18 @@ public static class IdentityServerHostingExtensions
                 // lifetime, so one used before every expiry never ran out (measured, PLAN F6b.4e; R-103).
                 server.DisableSlidingRefreshTokenExpiration();
 
+                // The query string can carry a NUL, which ASP.NET Core refuses in a form. OpenIddict looks the client, the
+                // scopes and the sign-out address up as they came, and PostgreSQL refuses a NUL in a parameter.
+                server.AddEventHandler<OpenIddictServerEvents.ProcessAuthenticationContext>(handler => handler
+                    .UseInlineHandler(context =>
+                    {
+                        if (context.Request?.GetParameters().Any(parameter =>
+                                ((string?)parameter.Value)?.Contains('\0', StringComparison.Ordinal) == true) == true)
+                            context.Reject(Errors.InvalidRequest, "A parameter contains a NUL character.");
+                        return ValueTask.CompletedTask;
+                    })
+                    .SetOrder(int.MinValue));
+
                 if (environment.IsDevelopment())
                     server.AddEphemeralEncryptionKey().AddEphemeralSigningKey();
 

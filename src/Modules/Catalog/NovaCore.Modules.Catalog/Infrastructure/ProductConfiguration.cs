@@ -12,6 +12,21 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
     /// <inheritdoc cref="PricePrecision"/>
     public const int PriceScale = 2;
 
+    /// <summary>
+    /// A text without a NUL, which PostgreSQL can't store; the requests validate against it. The OpenAPI document shows the
+    /// pattern.
+    /// </summary>
+    public const string TextPattern = @"^[^\u0000]*$";
+
+    /// <summary>
+    /// <see cref="TextPattern"/> with a character that isn't whitespace: a property's own pattern takes the place of the one
+    /// the document shows for <c>[Required]</c>, so it states that rule too.
+    /// </summary>
+    public const string RequiredTextPattern = @"^[\s\u0085]*[^\s\u0000\u0085][^\u0000]*$";
+
+    /// <summary>What a request that breaks <see cref="TextPattern"/> is told.</summary>
+    public const string TextError = "The field {0} must not contain a NUL character.";
+
     public void Configure(EntityTypeBuilder<Product> builder)
     {
         builder.ToTable("products");

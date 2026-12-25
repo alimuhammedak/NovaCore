@@ -38,6 +38,10 @@ public static class GetProducts
     {
         var pagination = new PaginationRequest(page ?? 1, pageSize ?? PaginationRequest.DefaultPageSize);
 
+        // No name holds a NUL (the requests refuse one), and PostgreSQL refuses it in a parameter too.
+        if (search?.Contains('\0', StringComparison.Ordinal) == true)
+            return TypedResults.Ok(new PagedList<ProductDto>([], pagination.Page, pagination.PageSize, totalCount: 0));
+
         var query = dbContext.Products.AsNoTracking();
         if (!includeInactive || !currentUser.HasPermission(CatalogPermissions.ProductsUpdate))
             query = query.Where(p => p.IsActive);

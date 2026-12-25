@@ -161,6 +161,14 @@ public sealed partial class AccountCreationTests(InvitationTests.Fixture fixture
         Assert.True((await CreateAsync(email, new string('n', 128))).IsSuccess);
     }
 
+    // PostgreSQL can't store it, and refuses an address with one already in the lookup (SignInScenarios).
+    [Fact]
+    public async Task A_NUL_in_the_name_or_the_address_is_a_validation_error()
+    {
+        Assert.Equal("invitation.invalid_display_name", (await CreateAsync("opened-nul@novacore.test", "a\0b")).Error.Code);
+        Assert.Equal("invitation.invalid_email", (await CreateAsync("opened\0nul@novacore.test")).Error.Code);
+    }
+
     // Both calls pass Identity's user validation before either inserts (AccountCreationRace).
     [Fact]
     public async Task Concurrent_calls_for_one_new_address_open_one_account()

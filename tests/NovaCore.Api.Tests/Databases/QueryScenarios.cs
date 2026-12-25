@@ -88,6 +88,17 @@ public abstract class QueryScenarios<TFactory>(TFactory factory) : IClassFixture
         Assert.Equal([text], await SearchAsync(client, text), StringComparer.Ordinal);
     }
 
+    // PostgreSQL refuses a NUL in a parameter; no name holds one.
+    [Fact]
+    public async Task A_product_search_for_a_NUL_finds_nothing()
+    {
+        await AddProductsAsync("Widget");
+        using var client = Factory.CreateClientWithPermissions(CatalogPermissions.ProductsRead);
+
+        Assert.Empty(await SearchAsync(client, "\0"));
+        Assert.Empty(await SearchAsync(client, "Wid\0get"));
+    }
+
     [Fact]
     public async Task The_payment_list_shows_everyones_payments_with_read_all()
     {

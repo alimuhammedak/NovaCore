@@ -10,6 +10,7 @@ namespace NovaCore.Identity.OpenIddict;
 /// is right whatever the other request changed. The user store saves the account with its concurrency stamp, so of two
 /// requests that read it before either wrote, the second gets <see cref="IdentityErrorDescriber.ConcurrencyFailure"/> and
 /// changes nothing. Every other lost write stays a failure, and its caller refuses the request.
+/// It also answers for an address the database can't be asked about (<see cref="FindByEmailAsync"/>).
 /// </summary>
 internal sealed class LostWriteRepeatingUsers(
     IUserStore<ApplicationUser> store,
@@ -30,6 +31,13 @@ internal sealed class LostWriteRepeatingUsers(
     /// often to other wrong guesses finds the account locked by them.
     /// </summary>
     internal const int MaxRepeats = 5;
+
+    /// <summary>
+    /// The account of <paramref name="email"/>. No address holds a NUL (Identity's user name rule), and PostgreSQL refuses one
+    /// in a parameter, so it isn't looked up: every endpoint that takes an address answers it like an unknown one.
+    /// </summary>
+    public override async Task<ApplicationUser?> FindByEmailAsync(string email) =>
+        email?.Contains('\0', StringComparison.Ordinal) == true ? null : await base.FindByEmailAsync(email!);
 
     /// <summary>
     /// Renews the security stamp, which ends the provider's sign-in cookies. After a repeat <paramref name="user"/> is

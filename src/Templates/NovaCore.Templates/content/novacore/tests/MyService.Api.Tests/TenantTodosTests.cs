@@ -85,13 +85,15 @@ public sealed class TenantTodosTests(ApiFactory factory) : IClassFixture<ApiFact
         Assert.False(todo!.IsCompleted);
     }
 
-    [Fact]
-    public async Task An_empty_title_is_a_validation_problem()
+    [Theory]
+    [InlineData("")]
+    [InlineData("a\0b")]
+    public async Task A_title_that_is_empty_or_holds_a_NUL_is_a_validation_problem(string title)
     {
         var tenant = await factory.CreateTenantAsync(Cancellation);
         using var client = await factory.CreateMemberClientAsync(Editor, [tenant], Cancellation);
 
-        using var response = await client.PostAsJsonAsync(TodosUri(tenant), new { title = "" }, Cancellation);
+        using var response = await client.PostAsJsonAsync(TodosUri(tenant), new { title }, Cancellation);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>(Cancellation);

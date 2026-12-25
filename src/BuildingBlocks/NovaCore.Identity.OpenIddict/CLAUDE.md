@@ -155,7 +155,8 @@ over, plus the provider's own. Design sources: OWASP Authentication / Password S
   before the audit event, the revocation and the answer (409, `Conflict<MessageResponse>`; `LostUserSaveTests`).
   `LostWriteRepeatingUsers` (the registered `UserManager`) repeats a write that is right whatever the other request
   changed, each time on the account read in a new scope, at most five times: the new security stamp and a wrong guess's
-  count toward lockout (`SignInManager`'s own counting too, so guesses that overlap get no more tries). `/2fa/enable` saves
+  count toward lockout (`SignInManager`'s own counting too, so guesses that overlap get no more tries). Its `FindByEmailAsync`
+  finds no account for an address with a NUL, which PostgreSQL refuses in a parameter. `/2fa/enable` saves
   the recovery codes before it turns 2FA on, `/2fa/disable` turns it off and replaces the key in one save, so neither
   stops halfway. Ignored on purpose: a lost reset of the failed-access count (it stays, the stricter side) and the User
   role of an account created a moment before (it starts without one, like with seeding off).
@@ -207,7 +208,7 @@ over, plus the provider's own. Design sources: OWASP Authentication / Password S
   (`ICurrentUser`, none outside a request), like a role change does (S-5).
   `CreateAccountAsync` (D-111 (2)) opens the same passwordless, unconfirmed account without an invitation row or an email,
   through the same private `FindOrCreateAsync` (one race handling), and returns an existing account's id unchanged. It adds
-  `invitation.invalid_display_name` (registration's limit, `ApplicationUser.MaxDisplayNameLength`) and the audit event
+  `invitation.invalid_display_name` (registration's limit, `ApplicationUser.MaxDisplayNameLength`, and no NUL) and the audit event
   `account_created`, only for the call that added the account; `InviteAsync` writes `invitation_created` alone. To the
   anonymous endpoints the account is an invited one: S-1 and S-2 above hold by "no password and unconfirmed", never by an
   invitation row, so don't make those checks look for one (`AccountCreationTests`).
