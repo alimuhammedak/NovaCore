@@ -531,6 +531,36 @@ public abstract class TenancyScenarios<TFixture>(TFixture fixture) : IClassFixtu
         Assert.Equal([alice], (await MembersAsync(tenant)).Select(member => member.Subject), StringComparer.Ordinal);
     }
 
+    // What a member's own screen or a rule about one member asks, without reading the whole tenant.
+    [Fact]
+    public async Task One_member_is_read_with_the_roles_held_in_that_tenant_in_every_status()
+    {
+        var alice = Subject();
+        var (tenant, other) = (await Fixture.AddTenantAsync(), await Fixture.AddTenantAsync());
+        await AddMemberAsync(tenant, alice, TenancyFixture.Reader, TenancyFixture.Writer);
+        await AddMemberAsync(tenant, Subject(), TenancyFixture.Reader);
+        await AddMemberAsync(other, alice, TenancyFixture.Reader);
+
+        var member = await MemberAsync(tenant, alice);
+
+        Assert.NotNull(member);
+        Assert.Equal(alice, member.Subject);
+        Assert.Equal([TenancyFixture.Reader, TenancyFixture.Writer], member.Roles);
+        await ChangeAsync(directory => directory.CloseAsync(tenant, Cancellation));
+        Assert.Equal(alice, (await MemberAsync(tenant, alice))?.Subject);
+    }
+
+    [Fact]
+    public async Task Somebody_who_is_not_a_member_and_an_unknown_tenant_have_no_member_to_read()
+    {
+        var alice = Subject();
+        await Fixture.AddTenantAsync(alice);
+
+        Assert.Null(await MemberAsync(await Fixture.AddTenantAsync(), alice));
+        Assert.Null(await MemberAsync(Guid.NewGuid(), alice));
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => MemberAsync(Guid.NewGuid(), " "));
+    }
+
     // Unlike an unknown tenant, which is not found.
     [Fact]
     public async Task A_tenant_without_members_has_an_empty_member_list() =>
@@ -813,6 +843,9 @@ public abstract class TenancyScenarios<TFixture>(TFixture fixture) : IClassFixtu
         Fixture.InDirectoryAsync(async directory => Assert.True((await change(directory)).IsSuccess));
 
     // The tenant's members, asked for in a scope of its own that works in scopeTenant, or in none.
+    private Task<TenantMember?> MemberAsync(Guid tenant, string subject) =>
+        Fixture.InDirectoryAsync(directory => directory.MemberAsync(tenant, subject, Cancellation));
+
     private async Task<IReadOnlyList<TenantMember>> MembersAsync(Guid tenant, Guid? scopeTenant = null)
     {
         await using var scope = Fixture.Host.Services.CreateAsyncScope();

@@ -54,6 +54,20 @@ public sealed class AdministratorSeedTests
         Assert.Equal([], await AdministratorRolesAsync(host));
     }
 
+    // A product's code names the roles by these constants, so they must be the seeded roles' names.
+    [Fact]
+    public async Task The_public_role_names_are_the_seeded_roles()
+    {
+        await using var host = await IdentityServerTestHost.StartAsync();
+        await using var scope = host.Services.CreateAsyncScope();
+
+        var roles = scope.ServiceProvider.GetRequiredService<RoleManager<ApplicationRole>>().Roles.Select(role => role.Name).ToList();
+
+        // This assembly sees the add-on's internals, so using them here proves nothing about a product.
+        Assert.True(typeof(IdentityRoles).IsPublic);
+        Assert.Equal([IdentityRoles.Administrator, IdentityRoles.User], roles.Order(StringComparer.Ordinal), StringComparer.Ordinal);
+    }
+
     private static Task<IdentityServerTestHost> StartAsync(LogCapture log, Action<WebApplicationBuilder>? configure = null) =>
         IdentityServerTestHost.StartAsync(configure: builder =>
         {

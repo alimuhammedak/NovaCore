@@ -251,11 +251,13 @@ platformunkileri (`identity:*`) asla; `identity:` önekli bir izin listelenirse 
 aynı nedenle boştur: platform rolünün izni her kurumda geçerli olurdu. Bir üyelik değişikliği bu sunucuda sonraki istekte
 etkilidir, başka sunucunun belleğinde en geç `Cache:PermissionExpiration` sonra.
 
-**Üye listesi, kişinin kurumları ve kurum adı.** Üçü de yetki denetlemez ve kapsamın kurumuna bakmaz: verilen kurumla ya
+**Üyeler, kişinin kurumları ve kurum adı.** Hiçbiri yetki denetlemez ve kapsamın kurumuna bakmaz: verilen kurumla ya
 da kişiyle çalışır, kimin sorabileceğini çağıran uç denetler.
 
 - `MembersAsync(tenant)`: bir kurumun bütün üyeleri, `sub` ve rolleriyle, kurum hangi durumda olursa olsun. Üyesi olmayan
   kurum boş liste, var olmayan kurum `tenant.not_found` döner. Ad ve e-posta yoktur: eklenti kimlik sağlayıcıyı tanımaz.
+- `MemberAsync(tenant, sub)`: tek bir üye, o kurumdaki rolleriyle; bütün listeyi okumaz. Kişi üye değilse ya da kurum
+  yoksa `null`.
 - `MembershipsOfAsync(sub)`: kişinin bütün üyelikleri, kurumun adı ve durumuyla (`TenantStatus`). "Bu kişi başka kuruma
   bağlı değil" gibi bir güvenlik kuralı bunu sorar: `TenantsOfAsync` yalnız açık kurumları verir, askıdaki ya da kapalı
   bir kurum ise yeniden açılabilir.
@@ -1131,7 +1133,8 @@ ister (yalnızca admin'de var): yoksa `identity:roles:manage` içeren bir rolü 
 geçerdi. 2FA'sı açık son admin rolünü kaybedemez (409).
 - **Her modül kendi izinlerini** `IPermissionDefinitionProvider` ile tanımlar; seeder `Administrator` rolüne hepsini,
   `User` rolüne `Identity:Seed:UserPermissions` listesindekileri bağlar (least privilege: isimlendirme kuralı değil,
-  host'un seçtiği liste). Listede tanımsız ya da `identity:*` bir izin varsa uygulama açılmaz.
+  host'un seçtiği liste). Listede tanımsız ya da `identity:*` bir izin varsa uygulama açılmaz. İki rolün adı kodda
+  `IdentityRoles.Administrator` ve `IdentityRoles.User` sabitleridir.
 
 ### Endpoint'ler
 | Endpoint | Açıklama |

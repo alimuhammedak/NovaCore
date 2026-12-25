@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Multi-tenancy: `TenantDirectory.MemberAsync(tenant, subject, ct)` returns one member with the roles held in the tenant,
+  whatever its status, without reading everyone; null for somebody who isn't a member and for an unknown tenant. It checks
+  no permission: the calling endpoint does.
+- Identity provider: the seeded roles' names are public constants, `IdentityRoles.Administrator` and `IdentityRoles.User`.
+
 ### Changed
 
 - **Behaviour change:** `AddCoreDefaults` no longer retries a POST or a PATCH of any `HttpClient`. The standard

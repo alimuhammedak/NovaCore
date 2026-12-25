@@ -17,16 +17,21 @@ internal static class IdentityPermissions
     public const string InvitationsCreate = "identity:invitations:create";
 }
 
-/// <summary>The two roles every seeded store has.</summary>
-internal static class IdentityRoles
+/// <summary>
+/// The names of the two roles the seed (<c>Identity:Seed:SeedOnStartup</c>) creates, for code that gives an account one of
+/// them or asks for its members. Guard an endpoint with a permission, not with a role.
+/// </summary>
+public static class IdentityRoles
 {
     /// <summary>
-    /// Holds every permission the modules declare: the permission resolver grants them to its members, whether or not the
-    /// seed has written them on the role yet.
+    /// Holds every permission the modules declare: the permission resolver grants them to its members who have two-factor
+    /// authentication on, whether or not the seed has written them on the role yet.
     /// </summary>
     public const string Administrator = "Administrator";
 
-    /// <summary>Every registered user: the permissions <c>Identity:Seed:UserPermissions</c> lists, none of the admin ones.</summary>
+    /// <summary>
+    /// Every registered or invited account: the permissions <c>Identity:Seed:UserPermissions</c> lists, none of the admin ones.
+    /// </summary>
     public const string User = "User";
 }
 

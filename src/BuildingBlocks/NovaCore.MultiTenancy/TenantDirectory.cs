@@ -191,6 +191,25 @@ public sealed class TenantDirectory
     }
 
     /// <summary>
+    /// One member of a tenant with the roles held there, whatever the tenant's status: the answer of
+    /// <see cref="MembersAsync"/> about one person, without reading everyone. The caller checks that the request may see it.
+    /// </summary>
+    /// <param name="tenantId">The tenant.</param>
+    /// <param name="subject">The person's subject (the access token's <c>sub</c>).</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The member, or null when the person isn't a member of the tenant or there is no such tenant.</returns>
+    public async Task<TenantMember?> MemberAsync(Guid tenantId, string subject, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(subject);
+
+        return await store.Memberships
+            .Where(membership => membership.TenantId == tenantId && membership.Subject == subject)
+            .Select(membership => new TenantMember(membership.Subject, membership.Roles))
+            .SingleOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// The active tenants <paramref name="subject"/> is a member of, with the roles held in each, by name: what a tenant
     /// picker shows a signed-in caller. It leaves out suspended and closed tenants; a rule that must count every membership
     /// ("this person belongs to no other tenant") asks <see cref="MembershipsOfAsync"/>.
