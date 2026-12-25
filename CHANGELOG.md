@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Outbox dispatcher: a module context whose pass fails (an unreachable database, a missing table) is tried again after
+  10, 20, 40 and then every 60 seconds instead of every 5, with one error log per try (event 23, which now names the
+  wait). Its first pass that succeeds brings the 5 seconds back; the other modules keep theirs.
+
 ### Fixed
 
 - Reference modules: a payment whose amount (price times quantity) the `decimal(18,2)` column can't hold is a 400

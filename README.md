@@ -948,6 +948,8 @@ yazar, entity'yi yeni bir context'e eklemek de event'leriyle birlikte götürür
 `IDomainEventHandler<T>`'lere dağıtır:
 - açılışta bir tur çalışır, sonra 5 saniyede bir. Önce en eski mesaj alınır, ama hata alan bir mesaj sonraki turda
   daha yenilerinden sonra denenir: sıra garantisi yoktur;
+- turu hata veren (veritabanına ulaşılamayan, tablosu eksik) context'i giderek seyrek dener: 10, 20, 40, sonra 60
+  saniyede bir. İlk başarılı turda 5 saniyeye döner; diğer context'ler bundan etkilenmez;
 - her mesaj için bir DI scope açar; o mesajın handler'ları bu scope'u paylaşır;
 - işini bitiren handler'ı `outbox_consumers`'a (processed tablosu, anahtarı mesaj satırının `Id`'si + handler) yazar.
   Hata olursa mesaj sonraki turda yeniden denenir, ama başarılı handler'lar tekrar çalışmaz;

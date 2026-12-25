@@ -302,6 +302,46 @@ public sealed class OutboxDispatcherTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_context_whose_pass_fails_backs_off_until_a_pass_succeeds()
+    {
+        // No messages: each pass is one read of each outbox. The shop's is read first, so once the stock's read shows up,
+        // the shop's part of that pass is over.
+        var shop = new PassProbe(_clock) { Fails = true };
+        var stock = new PassProbe(_clock);
+        using var host = await CreateHostAsync(
+            services => services.AddModuleDbContext<StockDbContext>("stock", (_, options) => options.AddInterceptors(stock)),
+            sqlite: null,
+            shop);
+        var ticks = 0;
+        async Task RunPassesUntilAsync(int second)
+        {
+            for (; ticks < second / 5; ticks++)
+            {
+                _clock.Advance(TimeSpan.FromSeconds(5));
+                await WaitUntilAsync(() => Task.FromResult(stock.Seconds.Count == ticks + 2));
+            }
+        }
+
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        await WaitUntilAsync(() => Task.FromResult(stock.Seconds.Count == 1));
+        await RunPassesUntilAsync(second: 190);
+        shop.Fails = false;
+        await RunPassesUntilAsync(second: 260);
+        shop.Fails = true;
+        await RunPassesUntilAsync(second: 295);
+        await host.StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            [
+                0, 10, 30, 70, 130, 190,   // waits of 10, 20 and 40 seconds, then a minute each
+                250, 255, 260,             // the first success brings the normal interval back
+                265, 275, 295              // a later failure starts over
+            ],
+            shop.Seconds);
+        Assert.Equal(Enumerable.Range(0, 60).Select(tick => tick * 5), stock.Seconds);
+    }
+
+    [Fact]
     public async Task A_handler_runs_in_the_tenant_of_the_scope_that_saved_the_event_or_in_none()
     {
         var contexts = new HandlerContexts();
@@ -492,6 +532,37 @@ public sealed class OutboxDispatcherTests : IAsyncDisposable
         {
             modelBuilder.Entity<Order>().Ignore(order => order.DomainEvents);
             modelBuilder.AddOutbox();
+        }
+    }
+
+    // A second module context over the same database: it reads the same outbox table.
+    private sealed class StockDbContext(DbContextOptions<StockDbContext> options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.AddOutbox();
+    }
+
+    // Records when a context's outbox was read, in seconds since the test began, and plays its database's outage.
+    private sealed class PassProbe(TimeProvider clock) : DbCommandInterceptor
+    {
+        private readonly DateTimeOffset _start = clock.GetUtcNow();
+        private volatile bool _fails;
+
+        public bool Fails
+        {
+            get => _fails;
+            set => _fails = value;
+        }
+
+        public ConcurrentQueue<int> Seconds { get; } = new();
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            Seconds.Enqueue((int)(clock.GetUtcNow() - _start).TotalSeconds);
+            return Fails
+                ? throw new InvalidOperationException("The database is unreachable.")
+                : base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
         }
     }
 

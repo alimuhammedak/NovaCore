@@ -147,7 +147,8 @@ packages are tested on SQL Server and PostgreSQL (D-068, D-074):
 
 `OutboxDispatcherTests` drive the dispatcher on a small host (`AddCorePersistence` + a sample context) with a
 `FakeTimeProvider`:
-- The first pass runs when the host starts; every clock advance past the 5-second interval makes another.
+- The first pass runs when the host starts; every clock advance past the 5-second interval makes another. A context
+  whose pass failed sits out the next ones (10 seconds, doubling to a minute), so create its tables before the host starts.
 - Save the first messages **before** starting the host, then wait for their effect. Once the first pass has shown up,
   the dispatcher's `PeriodicTimer` exists and no later advance is lost: ticks during a pass are kept, not dropped.
 - Wait on visible effects (the outbox row, the handler log), polling with a timeout. One advance can yield two passes,
