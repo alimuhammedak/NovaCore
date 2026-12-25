@@ -144,6 +144,52 @@ public sealed partial class PasswordResetTests(PasswordResetTests.Fixture fixtur
         Assert.Contains(InvalidLink, await badToken.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
 
+    // The antiforgery cookie comes along on its own, the form's token doesn't, as in a post another site makes the browser send.
+    [Fact]
+    public async Task A_link_request_without_the_antiforgery_token_is_refused_and_sends_nothing()
+    {
+        await _host.CreateUserAsync("csrf-forgot@novacore.test", Password);
+        using var browser = new OidcFlow(_host);
+        await browser.Browser.GetAsync(new Uri("/account/forgot-password", UriKind.Relative));
+
+        using var form = new FormUrlEncodedContent(new Dictionary<string, string>(StringComparer.Ordinal) { ["Email"] = "csrf-forgot@novacore.test" });
+        var response = await browser.Browser.PostAsync(new Uri("/account/forgot-password", UriKind.Relative), form);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        // The emails go out in the order queued: once a later one has gone, an earlier one would have too.
+        await _host.CreateUserAsync("after-csrf-forgot@novacore.test", Password);
+        await RequestResetAsync(browser, "after-csrf-forgot@novacore.test");
+        await ResetLinkAsync("after-csrf-forgot@novacore.test");
+        Assert.DoesNotContain(fixture.Emails.Sent, email => string.Equals(email.To, "csrf-forgot@novacore.test", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_reset_without_the_antiforgery_token_is_refused_and_leaves_the_password_and_the_link()
+    {
+        await _host.CreateUserAsync("csrf-reset@novacore.test", Password);
+        using var browser = new OidcFlow(_host);
+        await RequestResetAsync(browser, "csrf-reset@novacore.test");
+        var link = await ResetLinkAsync("csrf-reset@novacore.test");
+        var page = await browser.Browser.GetAsync(new Uri(new Uri(link).PathAndQuery, UriKind.Relative));
+        var html = await page.Content.ReadAsStringAsync();
+
+        using var form = new FormUrlEncodedContent(new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["UserId"] = OidcFlow.HiddenValue(html, "UserId"),
+            ["Token"] = OidcFlow.HiddenValue(html, "Token"),
+            ["Password"] = NewPassword,
+            ["ConfirmPassword"] = NewPassword
+        });
+        var response = await browser.Browser.PostAsync(new Uri("/account/reset-password", UriKind.Relative), form);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var flow = new OidcFlow(_host);
+        Assert.False(string.IsNullOrEmpty((await flow.SignInAsync("csrf-reset@novacore.test", Password)).AccessToken));
+        // The same fields with the token do reset it, so only the token was missing.
+        var reset = await ResetAsync(browser, link, NewPassword, NewPassword);
+        Assert.Contains("Your password has been reset.", await reset.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task The_reset_link_ignores_the_Host_header()
     {

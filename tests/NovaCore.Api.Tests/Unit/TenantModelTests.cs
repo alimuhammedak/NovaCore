@@ -57,6 +57,15 @@ public class TenantModelTests
     }
 
     [Fact]
+    public void A_filter_of_the_modules_own_under_the_tenant_filters_name_fails_the_model()
+    {
+        // EF Core keeps one filter per name: the tenant filter would silently replace the module's, whose rule is then lost.
+        var error = Assert.Throws<InvalidOperationException>(() => ModelOf<TakenFilterNameContext>());
+
+        Assert.Contains($"('{TenantQueryFilter.Name}') of {nameof(Note)} can't be set", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_tenant_entity_whose_tenant_is_configured_as_no_concurrency_token_fails_the_model()
     {
         // The token keeps the tenant in every UPDATE and DELETE; a module turning it off would let a detached copy reach
@@ -141,6 +150,16 @@ public class TenantModelTests
             {
                 note.Ignore(n => n.DomainEvents);
                 note.HasQueryFilter(n => !n.Archived);
+            });
+    }
+
+    private sealed class TakenFilterNameContext(DbContextOptions<TakenFilterNameContext> options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+            modelBuilder.Entity<Note>(note =>
+            {
+                note.Ignore(n => n.DomainEvents);
+                note.HasQueryFilter(TenantQueryFilter.Name, n => !n.Archived);
             });
     }
 

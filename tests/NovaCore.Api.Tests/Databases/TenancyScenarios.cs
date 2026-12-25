@@ -61,42 +61,50 @@ public abstract class TenancyScenarios<TFixture>(TFixture fixture) : IClassFixtu
         Assert.Empty(await TextsAsync(Guid.NewGuid()));
     }
 
-    [Fact]
-    public async Task A_new_row_gets_the_scopes_tenant()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_new_row_gets_the_scopes_tenant(bool synchronous)
     {
         var tenant = Guid.NewGuid();
 
-        var id = await AddNoteAsync(tenant, "mine");
+        var id = await AddNoteAsync(tenant, "mine", synchronous: synchronous);
 
         Assert.Equal(tenant, await Fixture.InScopeAsync(tenant, notes => notes.Notes.Where(n => n.Id == id)
             .Select(n => n.TenantId).SingleAsync(Cancellation)));
     }
 
-    [Fact]
-    public async Task A_new_row_without_a_tenant_is_refused()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_new_row_without_a_tenant_is_refused(bool synchronous)
     {
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => AddNoteAsync(tenant: null, "nobody's"));
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => AddNoteAsync(tenant: null, "nobody's", synchronous: synchronous));
 
         Assert.Contains("needs a tenant", error.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task A_new_row_of_another_tenant_is_refused()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_new_row_of_another_tenant_is_refused(bool synchronous)
     {
         var (mine, theirs) = (Guid.NewGuid(), Guid.NewGuid());
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => Fixture.InScopeAsync(mine, notes =>
         {
             notes.Notes.Add(new Note("planted") { TenantId = theirs });
-            return notes.SaveChangesAsync(Cancellation);
+            return SaveAsync(notes, synchronous);
         }));
 
         Assert.Contains("another tenant", error.Message, StringComparison.Ordinal);
         Assert.Empty(await TextsAsync(theirs));
     }
 
-    [Fact]
-    public async Task Moving_a_row_to_another_tenant_is_refused()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Moving_a_row_to_another_tenant_is_refused(bool synchronous)
     {
         var (mine, theirs) = (Guid.NewGuid(), Guid.NewGuid());
         var id = await AddNoteAsync(mine, "mine");
@@ -105,15 +113,17 @@ public abstract class TenancyScenarios<TFixture>(TFixture fixture) : IClassFixtu
         {
             var note = await notes.Notes.SingleAsync(n => n.Id == id, Cancellation);
             note.TenantId = theirs;
-            return await notes.SaveChangesAsync(Cancellation);
+            return await SaveAsync(notes, synchronous);
         }));
 
         Assert.Equal(["mine"], await TextsAsync(mine));
         Assert.Empty(await TextsAsync(theirs));
     }
 
-    [Fact]
-    public async Task Changing_or_deleting_another_tenants_row_is_refused()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Changing_or_deleting_another_tenants_row_is_refused(bool synchronous)
     {
         var (mine, theirs) = (Guid.NewGuid(), Guid.NewGuid());
         var id = await AddNoteAsync(theirs, "theirs");
@@ -122,12 +132,12 @@ public abstract class TenancyScenarios<TFixture>(TFixture fixture) : IClassFixtu
         await Assert.ThrowsAsync<InvalidOperationException>(() => Fixture.InScopeAsync(mine, notes =>
         {
             notes.Notes.Attach(new Note(id, "overwritten") { TenantId = theirs }).Property(n => n.Text).IsModified = true;
-            return notes.SaveChangesAsync(Cancellation);
+            return SaveAsync(notes, synchronous);
         }));
         await Assert.ThrowsAsync<InvalidOperationException>(() => Fixture.InScopeAsync(mine, notes =>
         {
             notes.Notes.Remove(new Note(id, "theirs") { TenantId = theirs });
-            return notes.SaveChangesAsync(Cancellation);
+            return SaveAsync(notes, synchronous);
         }));
 
         Assert.Equal(["theirs"], await TextsAsync(theirs));
@@ -873,14 +883,20 @@ public abstract class TenancyScenarios<TFixture>(TFixture fixture) : IClassFixtu
     private static async Task<string[]> PermissionsAsync(HttpClient client, Guid tenant) =>
         (await client.GetFromJsonAsync<string[]>(new Uri($"/api/v1/tenants/{tenant}/permissions", UriKind.Relative), Cancellation))!;
 
-    private Task<Guid> AddNoteAsync(Guid? tenant, string text, bool archived = false) =>
+    private Task<Guid> AddNoteAsync(Guid? tenant, string text, bool archived = false, bool synchronous = false) =>
         Fixture.InScopeAsync(tenant, async notes =>
         {
             var note = new Note(text) { Archived = archived };
             notes.Notes.Add(note);
-            await notes.SaveChangesAsync(Cancellation);
+            await SaveAsync(notes, synchronous);
             return note.Id;
         });
+
+    // EF Core runs an interceptor's synchronous and asynchronous methods apart, so the write guard needs both.
+    private static Task<int> SaveAsync(NotesDbContext notes, bool synchronous) =>
+        synchronous ? Task.FromResult(Save(notes)) : notes.SaveChangesAsync(Cancellation);
+
+    private static int Save(NotesDbContext notes) => notes.SaveChanges();
 
     // The tenancy store's types are the add-on's own; its table is changed with SQL every provider runs.
     private async Task MarkDeletingAsync(Guid tenant)

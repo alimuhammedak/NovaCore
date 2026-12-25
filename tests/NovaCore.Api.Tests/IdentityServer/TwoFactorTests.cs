@@ -453,6 +453,27 @@ public sealed class TwoFactorTests(IdentityServerFixture fixture) : IClassFixtur
         Assert.StartsWith("/account/login?", response.Headers.Location!.OriginalString, StringComparison.Ordinal);
     }
 
+    // The cookies of the password step and of antiforgery come along on their own, the form's token doesn't, as in a post
+    // another site makes the browser send.
+    [Fact]
+    public async Task A_code_without_the_antiforgery_token_is_refused_and_signs_nobody_in()
+    {
+        await _host.CreateUserAsync("mfa-csrf@novacore.test", Password);
+        var (key, _) = await EnableAsync("mfa-csrf@novacore.test");
+        using var flow = new OidcFlow(_host);
+        var (verifier, codePage) = await CodeStepAsync(flow, "mfa-csrf@novacore.test");
+        var code = AuthenticatorCode.For(key, stepsAhead: 1);
+
+        using var form = new FormUrlEncodedContent(new Dictionary<string, string>(StringComparer.Ordinal) { ["Code"] = code });
+        var response = await flow.Browser.PostAsync(new Uri("/account/login/2fa", UriKind.Relative), form);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var authorize = await flow.Browser.GetAsync(OidcFlow.AuthorizeUri(OidcFlow.NewPkce().Challenge));
+        Assert.StartsWith(IdentityServerTestHost.Authority + "/account/login?", authorize.Headers.Location!.ToString(), StringComparison.Ordinal);
+        // The refused post didn't use the code up: with the token it signs in.
+        Assert.False(string.IsNullOrEmpty((await flow.FinishSignInAsync(await flow.SubmitCodeAsync(codePage, code), verifier)).AccessToken));
+    }
+
     // Signs in, sets up the authenticator and enables it with the right code; returns the shared key and the recovery codes.
     private async Task<(string Key, string[] RecoveryCodes)> EnableAsync(string email)
     {

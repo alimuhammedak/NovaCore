@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading.Channels;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
@@ -227,6 +228,26 @@ public sealed partial class RecipientEmailLimitTests(RecipientEmailLimitTests.Fi
         Assert.False(limit.TryAcquire("B@NOVACORE.TEST", out _));
     }
 
+    // PartitionedRateLimiter looks at its partitions every 100 ms of real time and drops one whose IdleDuration is over ten
+    // seconds (dotnet/runtime, DefaultPartitionedRateLimiter.Heartbeat). A dropped address would start again with a whole
+    // budget, so its window must not count as idle time.
+    [Fact]
+    public async Task An_address_keeps_its_count_while_its_window_lasts()
+    {
+        var clock = new ReadSignalClock();
+        using var limit = new EmailRecipientLimit(
+            Options.Create(new IdentityServerOptions { EmailLimit = new() { PermitLimit = 1, WindowSeconds = 3600 } }), clock);
+        Assert.True(limit.TryAcquire("A@NOVACORE.TEST", out _));
+
+        clock.Advance(TimeSpan.FromMinutes(59));
+        // Only the limiter's own pass reads the clock now. It reads once per pass for a partition it keeps, and twice for one
+        // it drops: the second time under the lock it drops it in, which the next request waits for.
+        await clock.WaitForReadsAfterAdvanceAsync(2);
+
+        Assert.False(limit.TryAcquire("A@NOVACORE.TEST", out var left));
+        Assert.Equal(TimeSpan.FromMinutes(1), left);
+    }
+
     [Theory]
     [InlineData(1, "1")]
     [InlineData(1000, "1")]
@@ -293,6 +314,29 @@ public sealed partial class RecipientEmailLimitTests(RecipientEmailLimitTests.Fi
 
     [GeneratedRegex(@"<strong>(?<code>\d{8})</strong>", RegexOptions.ExplicitCapture, matchTimeoutMilliseconds: 1000)]
     private static partial Regex Code();
+
+    /// <summary>A fake clock that tells when its timestamp was read after the test moved it.</summary>
+    private sealed class ReadSignalClock : FakeTimeProvider
+    {
+        private readonly Channel<long> _reads = Channel.CreateUnbounded<long>();
+        private readonly long _start;
+
+        public ReadSignalClock() => _start = base.GetTimestamp();
+
+        public override long GetTimestamp()
+        {
+            var timestamp = base.GetTimestamp();
+            if (timestamp != _start)
+                _reads.Writer.TryWrite(timestamp);
+            return timestamp;
+        }
+
+        public async Task WaitForReadsAfterAdvanceAsync(int count)
+        {
+            for (var read = 0; read < count; read++)
+                await _reads.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(30));
+        }
+    }
 
     private sealed class RequestHasBody : IHttpRequestBodyDetectionFeature
     {

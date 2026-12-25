@@ -41,6 +41,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `new PaginationRequest(1)`. Both had page and size 0, so the query returned an empty page.
 - Multi-tenancy: two simultaneous `TenantDirectory.AddMemberAsync` calls for the same new member both succeed, and the
   member keeps the later call's roles. The second one threw `DbUpdateException`.
+- Tenant isolation: a tenant entity whose model configures a query filter of its own under the tenant filter's name
+  (`TenantQueryFilter.Name`) fails the model, as intended. The tenant filter silently replaced it, so the module's rule was
+  lost; tenants stayed isolated.
 
 ## [0.3.0] - 2026-12-24
 

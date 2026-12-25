@@ -94,7 +94,10 @@ internal sealed class TenantQueryFilterConvention : IModelFinalizingConvention
                     $"The {nameof(ITenantEntity.TenantId)} of {entityType.DisplayName()} can't be made a concurrency token: "
                     + "the model configures it as none itself. Leave it to NovaCore.");
 
-            if (entityType.Builder.HasQueryFilter(TenantQueryFilter.Name, TenantQueryFilter.For(entityType.ClrType)) is null)
+            // Looked up first: EF Core 10 records no configuration source for a named filter set with HasQueryFilter, so a
+            // convention replaces the model's own filter instead of being refused, and the module's rule would be lost.
+            if (entityType.FindDeclaredQueryFilter(TenantQueryFilter.Name) is not null
+                || entityType.Builder.HasQueryFilter(TenantQueryFilter.Name, TenantQueryFilter.For(entityType.ClrType)) is null)
                 throw new InvalidOperationException(
                     $"The tenant filter ('{TenantQueryFilter.Name}') of {entityType.DisplayName()} can't be set: the model "
                     + "configures a filter of that name itself.");
