@@ -100,6 +100,63 @@ public sealed class AdminTests(AdminTests.Fixture fixture) : IClassFixture<Admin
         Assert.True((await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("totalCount").GetInt64() >= 1);
     }
 
+    [Theory]
+    [InlineData("/api/v1/admin/roles")]
+    [InlineData("/api/v1/admin/permissions")]
+    public async Task Listing_roles_and_permissions_needs_roles_read_and_no_other_permission_gives_it(string path)
+    {
+        var (without, with) = ($"no-roles-read-{Guid.NewGuid():N}@novacore.test", $"roles-read-{Guid.NewGuid():N}@novacore.test");
+        await _host.CreateUserAsync(without, Password, IdentityPermissions.UsersRead, IdentityPermissions.UsersManage,
+            IdentityPermissions.RolesManage, IdentityPermissions.InvitationsCreate, IdentityServerTestHost.ProbePermission);
+        await _host.CreateUserAsync(with, Password, IdentityPermissions.RolesRead);
+        using var flow = new OidcFlow(_host);
+        using var reader = new OidcFlow(_host);
+
+        var refused = await flow.CallApiAsync(path, (await flow.SignInAsync(without, Password)).AccessToken);
+        var allowed = await reader.CallApiAsync(path, (await reader.SignInAsync(with, Password)).AccessToken);
+
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+    }
+
+    [Fact]
+    public async Task The_role_list_names_every_role_with_its_id_and_description()
+    {
+        await using var scope = _host.Services.CreateAsyncScope();
+        var user = (await scope.ServiceProvider.GetRequiredService<RoleManager<ApplicationRole>>().FindByNameAsync("User"))!;
+        using var flow = new OidcFlow(_host);
+
+        var response = await flow.CallApiAsync("/api/v1/admin/roles", await _fixture.AdminAccessTokenAsync());
+
+        // The class's other tests add roles of their own.
+        var roles = (await response.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray()
+            .ToDictionary(role => role.GetProperty("name").GetString()!, StringComparer.Ordinal);
+        Assert.Equal("Full administrative access", roles["Administrator"].GetProperty("description").GetString());
+        Assert.Equal("Standard authenticated user", roles["User"].GetProperty("description").GetString());
+        Assert.Equal(user.Id, roles["User"].GetProperty("id").GetGuid());
+    }
+
+    [Fact]
+    public async Task The_permission_list_groups_every_declared_permission_sorted_by_name()
+    {
+        using var flow = new OidcFlow(_host);
+
+        var response = await flow.CallApiAsync("/api/v1/admin/permissions", await _fixture.AdminAccessTokenAsync());
+
+        var groups = (await response.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray().ToDictionary(
+            group => group.GetProperty("group").GetString()!,
+            group => group.GetProperty("permissions").EnumerateArray().ToList(),
+            StringComparer.Ordinal);
+        Assert.Equal(["Identity", "Probe"], groups.Keys.Order(StringComparer.Ordinal), StringComparer.Ordinal);
+        Assert.Equal(
+            ["identity:invitations:create", "identity:roles:manage", "identity:roles:read", "identity:users:manage", "identity:users:read"],
+            groups["Identity"].Select(NameOf), StringComparer.Ordinal);
+        Assert.Equal(["probe:audit:read", IdentityServerTestHost.ProbePermission], groups["Probe"].Select(NameOf), StringComparer.Ordinal);
+        Assert.Equal("Read the probe", groups["Probe"][1].GetProperty("displayName").GetString());
+
+        static string NameOf(JsonElement permission) => permission.GetProperty("name").GetString()!;
+    }
+
     [Fact]
     public async Task A_user_cannot_manage_roles()
     {
@@ -465,6 +522,44 @@ public sealed class AdministratorRemovalTests(FakeClockIdentityServerFixture fix
         await using var scope = _host.Services.CreateAsyncScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         Assert.True((await change(users, (await users.FindByIdAsync(userId.ToString()))!)).Succeeded);
+    }
+}
+
+/// <summary>The user list says who is locked out now, the provider's clock deciding: a lockout that has ended is none.</summary>
+[Collection(IdentityServerTestGroup.Name)]
+public sealed class UserListLockoutTests(FakeClockIdentityServerFixture fixture) : IClassFixture<FakeClockIdentityServerFixture>
+{
+    [Fact]
+    public async Task The_user_list_shows_a_lockout_until_it_ends()
+    {
+        var accessToken = await fixture.AdminAccessTokenAsync();
+        await CreateLockedUserAsync("locked-long@novacore.test", TimeSpan.FromHours(1));
+        await CreateLockedUserAsync("locked-short@novacore.test", TimeSpan.FromMinutes(1));
+        await fixture.Host.CreateUserAsync("never-locked@novacore.test", "a long passphrase for tests");
+
+        Assert.Equal((true, true, false), await LockoutsAsync(accessToken));
+
+        fixture.Clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal((true, false, false), await LockoutsAsync(accessToken));
+    }
+
+    private async Task CreateLockedUserAsync(string email, TimeSpan duration)
+    {
+        var user = await fixture.Host.CreateUserAsync(email, "a long passphrase for tests");
+        await using var scope = fixture.Host.Services.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var stored = (await users.FindByIdAsync(user.Id.ToString()))!;
+        Assert.True((await users.SetLockoutEndDateAsync(stored, fixture.Clock.GetUtcNow() + duration)).Succeeded);
+    }
+
+    private async Task<(bool Long, bool Short, bool Never)> LockoutsAsync(string accessToken)
+    {
+        using var flow = new OidcFlow(fixture.Host);
+        var response = await flow.CallApiAsync("/api/v1/admin/users", accessToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var lockedOut = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("items").EnumerateArray()
+            .ToDictionary(user => user.GetProperty("email").GetString()!, user => user.GetProperty("lockedOut").GetBoolean(), StringComparer.Ordinal);
+        return (lockedOut["locked-long@novacore.test"], lockedOut["locked-short@novacore.test"], lockedOut["never-locked@novacore.test"]);
     }
 }
 

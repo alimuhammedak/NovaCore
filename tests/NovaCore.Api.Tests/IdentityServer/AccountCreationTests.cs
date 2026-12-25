@@ -161,6 +161,20 @@ public sealed partial class AccountCreationTests(InvitationTests.Fixture fixture
         Assert.True((await CreateAsync(email, new string('n', 128))).IsSuccess);
     }
 
+    // Identity's managers take no token, so a call that didn't check it would open the account all the same.
+    [Fact]
+    public async Task A_cancelled_call_throws_and_opens_no_account()
+    {
+        const string email = "opened-cancelled@novacore.test";
+        await using var scope = _host.Services.CreateAsyncScope();
+        var invitations = scope.ServiceProvider.GetRequiredService<AccountInvitations>();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            invitations.CreateAccountAsync(email, null, new CancellationToken(canceled: true)));
+
+        Assert.Null(await scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>().FindByEmailAsync(email));
+    }
+
     // PostgreSQL can't store it, and refuses an address with one already in the lookup (SignInScenarios).
     [Fact]
     public async Task A_NUL_in_the_name_or_the_address_is_a_validation_error()
