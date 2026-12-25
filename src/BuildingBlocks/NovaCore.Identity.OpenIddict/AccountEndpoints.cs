@@ -105,7 +105,7 @@ internal static class AccountEndpoints
         RegisterRequest request,
         HttpContext context,
         UserManager<ApplicationUser> users,
-        RoleManager<ApplicationRole> roles,
+        IdentityServerDbContext store,
         EmailQueue emails,
         EmailRecipientLimit recipientLimit,
         SecurityAuditLogger audit,
@@ -128,21 +128,22 @@ internal static class AccountEndpoints
             CreatedAtUtc = timeProvider.GetUtcNow()
         };
 
-        var result = await users.CreateAsync(user, request.Password);
-        if (!result.Succeeded)
-        {
-            // An account a concurrent registration created first, or another account holding the address as its user
-            // name, gets the answer a new one gets: the response doesn't reveal it.
-            if (result.Errors.All(error => error.Code.Contains("Duplicate", StringComparison.OrdinalIgnoreCase)))
-                return TypedResults.Ok(GenericAccepted);
-
-            return PasswordProblem(result.Errors.Select(error => error.Description).ToArray());
-        }
-
         // The seed creates the User role. Without it (seeding off) there are no roles yet, and the account starts without
         // one; the admin API grants roles later.
-        if (await roles.RoleExistsAsync(IdentityRoles.User))
-            await users.AddToRoleAsync(user, IdentityRoles.User);
+        var result = await users.CreateInRoleAsync(store, user, request.Password, IdentityRoles.User);
+        if (!result.Succeeded)
+        {
+            if (!result.Errors.All(error => error.Code.Contains("Duplicate", StringComparison.OrdinalIgnoreCase)))
+                return PasswordProblem(result.Errors.Select(error => error.Description).ToArray());
+
+            // A concurrent registration created the account first: two claims to an address nobody has proven yet, as in
+            // RegisterAgainAsync. The passwords aren't compared: that second hash would tell a new address from one with an
+            // account, by the time the answer takes. Another account may hold the address as its user name instead; the
+            // answer is a new one's either way.
+            if (await users.FindByEmailAsync(request.Email) is { EmailConfirmed: false } concurrent)
+                await SettleClaimsAsync(concurrent, users, emails, audit, jwt.Value);
+            return TypedResults.Ok(GenericAccepted);
+        }
 
         await SendConfirmationAsync(users, emails, jwt.Value, user);
 
@@ -178,12 +179,20 @@ internal static class AccountEndpoints
         else if (await users.CheckPasswordAsync(existing, password))
             return TypedResults.Ok(GenericAccepted);
 
-        if (existing.EmailConfirmed)
-            return TypedResults.Ok(GenericAccepted);
+        if (!existing.EmailConfirmed)
+            await SettleClaimsAsync(existing, users, emails, audit, jwt);
+        return TypedResults.Ok(GenericAccepted);
+    }
 
-        // A removal that loses to a concurrent write of the account leaves it as it was; the answer stays the same.
-        if (hasPassword && !(await users.RemovePasswordAsync(existing)).Succeeded)
-            return TypedResults.Ok(GenericAccepted);
+    // Takes the unconfirmed account's password, if it has one, and sends its mailbox the link that sets one.
+    private static async Task SettleClaimsAsync(
+        ApplicationUser existing, UserManager<ApplicationUser> users, EmailQueue emails, SecurityAuditLogger audit, JwtOptions jwt)
+    {
+        // A removal that loses to a concurrent write is repeated, unless that write confirmed the account: then its password
+        // is the mailbox owner's.
+        if (await users.HasPasswordAsync(existing)
+            && (!(await ((LostWriteRepeatingUsers)users).RemoveUnprovenPasswordAsync(existing)).Succeeded || existing.EmailConfirmed))
+            return;
 
         var link = EmailLinks.Create(jwt, PasswordResetPage.ResetPath, existing.Id, await users.GeneratePasswordResetTokenAsync(existing));
         // Queued, not sent here, like every email of the provider (EmailQueue).
@@ -198,7 +207,6 @@ internal static class AccountEndpoints
             Link = link
         });
         audit.RegistrationRepeated(existing.Id);
-        return TypedResults.Ok(GenericAccepted);
     }
 
     // Identity's /resendConfirmationEmail sends to a confirmed account too; here only an unconfirmed one gets a link, so

@@ -50,12 +50,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `IEmailSender` call gets one minute: then its token is cancelled, the failure is logged (event 32) and the next email
   goes, also when the sender ignores the token.
 - Identity provider: a role given to an account is no longer lost to a concurrent write of the account. The save is
-  repeated, up to five times, so a registered or invited account gets the `User` role (it stayed without one, and
-  `InviteAsync` threw), and giving a role from the admin API no longer answers 400 for it. After a repeated save
+  repeated, up to five times, so giving a role from the admin API no longer answers 400 for it. After a repeated save
   (`UserManager.AddToRoleAsync`, `UpdateSecurityStampAsync`, `AccessFailedAsync`) the passed account has the stored
   values, so a token made from it works and it can be saved again.
-- Identity provider: the seed creates the administrator and gives the role in one transaction. A failure between the two
-  left an account without the role that every later start skipped, logged as created. An account that already uses
+- Identity provider: a new account and its first role are saved together: the `User` role of a registered or invited
+  account, the seeded administrator's role. A failure between the two left an account without the role for good (a later
+  start skipped the administrator, logged as created), and `InviteAsync` threw. An account that already uses
   `Identity:Seed:AdminEmail` still gets no role.
 - Identity provider: a client that leaves right after its change is saved no longer keeps the old sessions alive. The
   revocation after a password change or reset, turning two-factor authentication on or off, `/logout-all` and a role
@@ -128,6 +128,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (PostgreSQL failed the statement), and answers a question about such a subject like one about a stranger.
 - Identity provider: two administrators whose role is removed at the same moment no longer both lose it. Each request
   saw the other one still there, so nobody was left who could give the role again.
+- Identity provider: of two registrations of one new address at the same moment, neither password is kept; the mailbox
+  gets the link that sets one, as after a second registration. The confirmation link activated whichever password was
+  stored first. A second registration also removes the first password when its save loses to another write of the
+  account.
 
 ## [0.3.0] - 2026-12-24
 

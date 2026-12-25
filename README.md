@@ -1109,7 +1109,7 @@ Keycloak kullanıcıları için bir `IPermissionResolver` kaydeder.
   davetle ya da admin API'siyle açılır (kayıt olan her hesap `Identity:Seed:UserPermissions`'ı alır, kayıt açıkken
   bu izinler herkese açıktır). Varsayılan `true`.
 - **Seed'siz kayıt:** `User` rolü yoksa (seed kapalı) hesap rolsüz oluşur; admin API'si rolü sonradan atar. Rol varken
-  atama hesabın eşzamanlı bir yazımına yenilirse tekrarlanır.
+  hesap ve rolü tek kayıtta yazılır: rolsüz kalmış hesap olmaz.
 - **Refresh ömrü mutlaktır:** refresh token girişten 7 gün sonra biter; her yenileme yeni 7 gün başlatmaz
   (`DisableSlidingRefreshTokenExpiration`).
 - **Oturumlar:** parola değişikliği ve "her yerden çıkış" bütün refresh token'ları ve authorization'ları iptal eder ve

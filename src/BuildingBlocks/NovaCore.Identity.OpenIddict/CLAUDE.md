@@ -61,7 +61,9 @@ over, plus the provider's own. Design sources: OWASP Authentication / Password S
   (S-1, R-155): a registration with another password for an unconfirmed account removes the account's password (the
   stamp renews, so every confirmation link sent so far dies) and emails a `/account/reset-password` link, which sets
   the password and confirms the address in one step, like an invitation; the same password again, or a confirmed
-  account, changes nothing. Never let a confirmation link activate a password the mailbox's owner didn't set.
+  account, changes nothing. Two registrations of a new address at once settle the same way: the one whose insert loses
+  removes the winner's password, without comparing the two (a second hash would show in the answer's time that the address
+  was new). A removal lost to another write is repeated, unless that write confirmed the account. Never let a confirmation link activate a password the mailbox's owner didn't set.
   Resending the confirmation answers every address alike and emails only an unconfirmed account with a password; an
   account without one (invited, or a repeated registration's) is confirmed only together with setting its password,
   so `confirm-email` refuses it too and nobody can turn a pending invitation into `invitation.account_exists` (S-2). The password reset form answers every address alike and emails only a confirmed
@@ -168,8 +170,10 @@ over, plus the provider's own. Design sources: OWASP Authentication / Password S
   finds no account for an address with a NUL, which PostgreSQL refuses in a parameter. `/2fa/enable` saves
   the recovery codes before it turns 2FA on, `/2fa/disable` turns it off and replaces the key in one save, so neither
   stops halfway. Ignored on purpose: a lost reset of the failed-access count (it stays, the stricter side).
-  The seed creates the administrator and gives the role in one transaction, so a failure leaves no account that the next
-  start would skip; an account that already has `AdminEmail` never gets the role (anyone may have registered it).
+  A new account and its first role are one save (`NewAccounts.CreateInRoleAsync`: registration, an invitation, the seeded
+  administrator), so no failure leaves an account without its role; an account that already has `AdminEmail` never gets the
+  role (anyone may have registered it). The seed runs up to five times, each in a scope of its own: of two instances that
+  start together, the one whose save loses goes on with what the other stored (event 49, a warning).
 - **What follows a saved change isn't cancelled:** `RevokeSessionsAsync` and the permission cache's eviction after it take
   no request token, so a client that leaves after a password, two-factor, role or "sign out everywhere" save doesn't keep
   the old sessions alive (`AbortedRequestTests`).
