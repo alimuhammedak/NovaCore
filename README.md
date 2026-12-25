@@ -1211,6 +1211,7 @@ geçerdi. 2FA'sı açık son admin rolünü kaybedemez (409).
 }
 ```
 Çevre değişkeni `OTEL_EXPORTER_OTLP_ENDPOINT` doluysa log, trace ve metrikler OTLP ile dışa aktarılır (ör. Aspire Dashboard, bir OTel collector).
+Servisin adı ve sürümü koddan gelir; `OTEL_SERVICE_NAME` ve `OTEL_RESOURCE_ATTRIBUTES` (ör. `service.version=...`) verilirse onlar geçerlidir.
 
 > `Jwt:Authority` her ortamda zorunludur; Development dışında mutlak bir `https` URI olmalıdır.
 > Gizli değerler (admin parolası, client secret'ları) için `dotnet user-secrets` ya da ortam değişkenleri kullanın.

@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   breaker still cover every method. For a client whose API recognizes a repeated request (an idempotency key), replace
   the handler: `services.AddHttpClient("payments").ConfigureAdditionalHttpMessageHandlers((handlers, _) =>
   handlers.Remove(handlers.OfType<ResilienceHandler>().Single())).AddStandardResilienceHandler()`.
+- OpenTelemetry: `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES` win over the `service.name` and `service.version` that
+  `AddCoreObservability` sets, which overrode them. A host that has them set reports under those names from now on.
 - Outbox dispatcher: a module context whose pass fails (an unreachable database, a missing table) is tried again after
   10, 20, 40 and then every 60 seconds instead of every 5, with one error log per try (event 23, which now names the
   wait). Its first pass that succeeds brings the 5 seconds back; the other modules keep theirs.
