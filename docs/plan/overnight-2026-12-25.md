@@ -64,6 +64,14 @@ Düşenler: O-02 (kod iptali zaten geçiriyor), O-03 (hata değil), O-07 (O-06 i
   2. Davet e-postasında kurum bilgisi: `InviteAsync`'e isteğe bağlı bağlam. Güvenlik tercihi: kurumun posta kutusu linki görebilir.
   3. Audit interceptor'ının `AddModuleDbContext` ile kendiliğinden gelmesi: davranış değişikliği, mevcut satırlar iki kez kaydeder.
 
+- **Branch yalnız bu makinede güncel.** GitHub'daki `feat/overnight-gaps` kopyası 22:22'de kaldı (`44d9e37`): silmek ya da push edip PR açmak kullanıcının kararı. Haftalık CI koşusu ve Dependabot değişiklikleri ancak `main`'e girince çalışır.
+- GitHub'da private vulnerability reporting kapalı: Settings → Security'den açılınca `SECURITY.md`'nin anlattığı düğme görünür.
+- `eng/openapi-breaking-accepted.txt`'e üç satır eklendi (ad ve açıklamada NUL artık 400): gözden geçirilmeli.
+- Bu makinede `dotnet ef` çalışmıyor: `~/.dotnet/toolResolverCache/1/dotnet-ef` silinmiş bir klasörü gösteriyor. Denenmemiş çözüm: o dosyayı silip `dotnet tool restore`.
+- MeshClick'in `AccountLinks.LinkForAsync`'i `UpdateSecurityStampAsync`'in sonucuna bakmıyor: kayıp bir kayıttan sonra gönderdiği link ölü. O-29 bunu paket tarafında kapatır; tüketici yeni sürümü alınca düzelir.
+- PostgreSQL 19 (Dependabot #64) alınmadı: ana sürüm yükseltmesi.
+- Bilerek açık bırakılan: hesap ile rol kaydı arasında süreç çökerse hesap rolsüz kalır; `TenantDirectory`'de kurum adı ve subject'te NUL PostgreSQL'de hata atar; G-35, G-36.
+
 ## Günlük (UTC)
 
 - 21:57 Başladı. 5 saatlik limit %92 dolu (23:50'de sıfırlanır), haftalık %22. O zamana kadar yalnız ucuz işler.
