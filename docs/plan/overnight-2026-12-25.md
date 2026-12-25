@@ -34,6 +34,7 @@
 | O-09 | `SECURITY.md` | G-10 | ⏳ |
 | O-10 | Şablon: Dependabot NuGet, `CompleteTodo` eşzamanlılığı | G-11, G-13 | 🔄 |
 | O-11 | Coverage toleransı tamsayıyla | G-12 | ✅ `429dadd` |
+| O-23 | İki tüketicinin de etrafından dolaştığı iki ekleyici parça: `TenantDirectory.MemberAsync` ve public `IdentityRoles` | G-28 | ⏳ |
 | O-22 | Kapanış: şablon smoke testi, paket doğrulaması, coverage, branch'in kod incelemesi | hepsi | ⏳ |
 
 Düşenler: O-02 (kod iptali zaten geçiriyor), O-03 (hata değil), O-07 (O-06 ile birleşti).
@@ -51,6 +52,10 @@ Düşenler: O-02 (kod iptali zaten geçiriyor), O-03 (hata değil), O-07 (O-06 i
 
 - `package-policy.json`'daki `protectedPaths` yerelde hâlâ kaldırılmış durumda (PROGRESS devir notu: koşu bitince geri alınır).
 - CRM-Nominal: 0.2.0 değil 0.3.0'a geçmeli. nuget.org'da 0.2.0'ı "deprecated" işaretlemek yayın sahibinin işi.
+- **Ürün kararı isteyen eksikler** (iki tüketici de kendi çözümünü yazmış, G-29):
+  1. Üretimde sağlık uçları (D-022 açık bıraktı): CRM `/health`'i her ortamda herkese açıyor, MeshClick port ile sınırlıyor. Öneri: port ile sınırlı bir probe eklentisi.
+  2. Davet e-postasında kurum bilgisi: `InviteAsync`'e isteğe bağlı bağlam. Güvenlik tercihi: kurumun posta kutusu linki görebilir.
+  3. Audit interceptor'ının `AddModuleDbContext` ile kendiliğinden gelmesi: davranış değişikliği, mevcut satırlar iki kez kaydeder.
 
 ## Günlük (UTC)
 
