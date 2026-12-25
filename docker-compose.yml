@@ -27,12 +27,13 @@ services:
 
   # Optional containerized PostgreSQL, for a host that gives its module contexts PostgreSQL (AddModuleDatabase with
   # UseNpgsql; the repository's own tests start theirs with Testcontainers). The password is read from .env
-  # (POSTGRES_PASSWORD); unlike the SA password it isn't required to bring the other services up, and the image refuses
-  # to initialize without it. Connection string (user secrets, never in appsettings):
+  # (POSTGRES_PASSWORD); the image refuses to initialize without it. A profile of its own keeps it out of a plain
+  # "docker compose up": docker compose --profile postgres up -d postgres. Connection string (user secrets, never in appsettings):
   #   ConnectionStrings:Database = "Host=localhost;Port=5432;Database=NovaCore;Username=postgres;Password=<POSTGRES_PASSWORD>"
   postgres:
     image: postgres:18.6-trixie@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
     container_name: novacore-postgres
+    profiles: ["postgres"]
     environment:
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-}"
     ports:
