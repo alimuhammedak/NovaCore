@@ -62,8 +62,10 @@ if [[ "$update" == true ]]; then
   exit 0
 fi
 
+# In whole tenths: as floats 82.9 - 0.3 is above 82.6, so a drop of exactly the tolerance failed.
 failed=$(awk -v line="$line" -v branch="$branch" -v base_line="$baseline_line" -v base_branch="$baseline_branch" \
-  -v tolerance="$TOLERANCE" 'BEGIN { print (line < base_line - tolerance || branch < base_branch - tolerance) ? 1 : 0 }')
+  -v tolerance="$TOLERANCE" 'function tenths(percent) { return int(percent * 10 + 0.5) }
+  BEGIN { t = tenths(tolerance); print (tenths(base_line) - tenths(line) > t || tenths(base_branch) - tenths(branch) > t) ? 1 : 0 }')
 if [[ "$failed" == 1 ]]; then
   echo "::error::Coverage fell below the baseline in $baseline by more than $TOLERANCE points."
   exit 1
