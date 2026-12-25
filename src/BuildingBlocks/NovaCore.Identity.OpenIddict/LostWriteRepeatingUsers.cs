@@ -1,0 +1,62 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace NovaCore.Identity.OpenIddict;
+
+/// <summary>
+/// Identity's <see cref="UserManager{TUser}"/>, repeating a write that lost to a concurrent write of the account when it
+/// is right whatever the other request changed. The user store saves the account with its concurrency stamp, so of two
+/// requests that read it before either wrote, the second gets <see cref="IdentityErrorDescriber.ConcurrencyFailure"/> and
+/// changes nothing. Every other lost write stays a failure, and its caller refuses the request.
+/// </summary>
+internal sealed class LostWriteRepeatingUsers(
+    IUserStore<ApplicationUser> store,
+    IOptions<IdentityOptions> options,
+    IPasswordHasher<ApplicationUser> hasher,
+    IEnumerable<IUserValidator<ApplicationUser>> userValidators,
+    IEnumerable<IPasswordValidator<ApplicationUser>> passwordValidators,
+    ILookupNormalizer normalizer,
+    IdentityErrorDescriber errors,
+    IServiceProvider services,
+    ILogger<UserManager<ApplicationUser>> logger,
+    IServiceScopeFactory scopes)
+    : UserManager<ApplicationUser>(store, options, hasher, userValidators, passwordValidators, normalizer, errors, services, logger)
+{
+    /// <summary>
+    /// How often a lost write is repeated. Each loss means another request's write went through, so an ordinary overlap
+    /// needs one or two.
+    /// </summary>
+    internal const int MaxRepeats = 5;
+
+    /// <summary>
+    /// Renews the security stamp, which ends the provider's sign-in cookies. After a repeat <paramref name="user"/> is
+    /// still the account as this request read it.
+    /// </summary>
+    public override async Task<IdentityResult> UpdateSecurityStampAsync(ApplicationUser user) =>
+        await RepeatIfLostAsync(user, await RenewStampOnceAsync(user), static (users, account) => users.RenewStampOnceAsync(account));
+
+    private Task<IdentityResult> RenewStampOnceAsync(ApplicationUser user) => base.UpdateSecurityStampAsync(user);
+
+    // Every repeat reads the account in a new scope: the context of the lost save still holds its changes and the old
+    // stamp, so nothing more can be saved through it.
+    private async Task<IdentityResult> RepeatIfLostAsync(
+        ApplicationUser user, IdentityResult result, Func<LostWriteRepeatingUsers, ApplicationUser, Task<IdentityResult>> write)
+    {
+        for (var repeat = 0; repeat < MaxRepeats && IsLost(result); repeat++)
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var users = (LostWriteRepeatingUsers)scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            if (await users.FindByIdAsync(user.Id.ToString()) is not { } account)
+                return result;
+
+            result = await write(users, account);
+        }
+
+        return result;
+    }
+
+    private static bool IsLost(IdentityResult result) =>
+        result.Errors.Any(error => string.Equals(error.Code, nameof(IdentityErrorDescriber.ConcurrencyFailure), StringComparison.Ordinal));
+}

@@ -133,6 +133,7 @@ public static class IdentityServerHostingExtensions
                 options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
                 options.Lockout.AllowedForNewUsers = true;
             })
+            .AddUserManager<LostWriteRepeatingUsers>()
             .AddRoles<ApplicationRole>()
             // Before the EF stores, which add their user store only when none is registered.
             .AddUserStore<HashedRecoveryCodesUserStore>()

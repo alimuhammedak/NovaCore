@@ -159,7 +159,10 @@ internal static class AdminEndpoints
                     .Any(member => member.Id != user.Id && member.TwoFactorEnabled))
                 return TypedResults.Conflict(new MessageResponse("The last administrator keeps the role."));
 
-            await users.RemoveFromRoleAsync(user, role);
+            // Lost to a concurrent write of the account, the role is still there: nothing else of the change may happen.
+            if (!(await users.RemoveFromRoleAsync(user, role)).Succeeded)
+                return TypedResults.Conflict(new MessageResponse("The account was changed by another request, so the role wasn't removed. Try again."));
+
             await RoleChangedAsync(user, cache, tokens, authorizations, cancellationToken);
             audit.RoleRemoved(user.Id, role, currentUser.UserId);
         }

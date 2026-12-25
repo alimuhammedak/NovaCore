@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reference modules: `GET /api/v1/products?search=` takes `%`, `_` and `[` as text, not as wildcards.
 - Reference modules: products with the same name and payments of the same moment keep one order, so a page no longer
   repeats or skips one.
+- Identity provider: a save of the account that loses to a concurrent write of it is no longer answered as a success.
+  Removing a role, `/2fa/setup`, `/2fa/enable` and `/2fa/disable` answer 409 with nothing changed, audited or revoked,
+  and two-factor authentication never turns on without its recovery codes. `/logout-all` renews a lost security stamp
+  again, up to five times, so a provider cookie no longer survives it; still without a new stamp it answers 409 too.
 
 ## [0.3.0] - 2026-12-24
 

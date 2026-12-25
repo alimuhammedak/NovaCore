@@ -150,6 +150,14 @@ over, plus the provider's own. Design sources: OWASP Authentication / Password S
 - **Audit, don't print secrets.** Security events go through `SecurityAuditLogger` (`SECURITY` prefix), naming the
   account by its id: no email address, not even masked (Y-35, CodeQL `cs/exposure-of-sensitive-information`, F6b.6d).
   Never log passwords, codes, raw tokens or full JWTs.
+- **A lost save is never a success.** The user store saves the account with its concurrency stamp, so a `UserManager`
+  write that overlaps another request's returns `ConcurrencyFailure` and changes nothing: check every `IdentityResult`
+  before the audit event, the revocation and the answer (409, `Conflict<MessageResponse>`; `LostUserSaveTests`).
+  `LostWriteRepeatingUsers` (the registered `UserManager`) repeats a write that is right whatever the other request
+  changed, each time on the account read in a new scope, at most five times: the new security stamp. `/2fa/enable` saves
+  the recovery codes before it turns 2FA on, `/2fa/disable` turns it off and replaces the key in one save, so neither
+  stops halfway. Ignored on purpose: a lost reset of the failed-access count (it stays, the stricter side) and the User
+  role of an account created a moment before (it starts without one, like with seeding off).
 - **Password change and "sign out everywhere"** revoke every token and authorization of the user and renew the security
   stamp; the cookie's stamp is checked on every use (`ValidationInterval = 0`), so the provider session ends at once.
   Issued access tokens stay valid until they expire. A wrong current password counts toward lockout and a locked

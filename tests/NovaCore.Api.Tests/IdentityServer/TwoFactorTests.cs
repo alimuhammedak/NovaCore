@@ -298,7 +298,9 @@ public sealed class TwoFactorTests(IdentityServerFixture fixture) : IClassFixtur
         Assert.Equal(HttpStatusCode.NoContent, disable.StatusCode);
         Assert.False(await TwoFactorEnabledAsync(user.Id));
         using var again = new OidcFlow(_host);
-        Assert.False(string.IsNullOrEmpty((await again.SignInAsync("mfa-off@novacore.test", Password)).AccessToken));
+        var tokens = await again.SignInAsync("mfa-off@novacore.test", Password);
+        // The old authenticator's key went too: setting up again starts a new one.
+        Assert.NotEqual(key, await SetUpAsync(again, tokens.AccessToken), StringComparer.Ordinal);
     }
 
     [Fact]

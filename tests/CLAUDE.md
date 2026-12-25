@@ -226,7 +226,8 @@ used code, so both read the user before either writes. `PasswordCodeResetTests` 
 reset code: `ResetCodeRace` holds every save of a reset code token until the armed number of requests wait there, or
 runs a competing request to its end before the next save of the account's run of wrong codes.
 `ConcurrentUserWrite` makes the next save of a new password lose to a concurrent write of the account (it changes the
-user's concurrency stamp through the saving context first), `ConcurrentTokenWrite` does the same for the next save of
+user's concurrency stamp through the saving context first), or with `Arm(userId, property, times)` the next saves of one
+user, or those that change one property (`LostUserSaveTests`), `ConcurrentTokenWrite` does the same for the next save of
 one user's reset code token (`Arm(userId, token)`), `CodeEndRace` (a command interceptor) runs a competing request to
 its end before the next bulk `DELETE` of user tokens (a code's end), and `AccountCreationRace` holds the saves that add an
 account until the armed number of requests wait there (`InvitationTests`). `InvitationAcceptRace` holds the next
