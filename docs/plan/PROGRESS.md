@@ -34,7 +34,7 @@
 | 11 | ✅ merge ve yayın tamam: `v0.3.0` nuget.org'da | `faz/11-tuketici-parcalari` (`bakim/0.2.1`'den) | 2026-12-24 | 2026-12-24 | 2026-12-25 (kullanıcı isteği, PR #82 merge commit'i `760862f`; CI yeşil, 885/885) |
 | 0.3.1 (gece denetimi, `overnight-2026-12-25.md`) | ✅ merge edildi; yayın kullanıcıda | `feat/overnight-gaps` (`main`'den) | 2026-12-25 | 2026-12-25 | 2026-12-25 (kullanıcı isteği, PR #84 merge commit'i `27f1eeb`; CI yeşil, 1297/1297). Yama numarası kullanıcının kararı: yeni public API de var, D-089 (1) buna minor der |
 | 0.3.1'in kalan işleri | ✅ merge edildi; yayımlanmamış 0.3.1'in içinde | `bakim/kalan-isler` (`main`'den) | 2026-12-25 | 2026-12-25 | 2026-12-25 (kullanıcı isteği, PR #90 merge commit'i `1add973`; CI yeşil) |
-| Üç ürün kararı (DA-16…DA-18) | 🔄 PR açık; merge kullanıcının onayını bekliyor | `bakim/uc-urun-karari` (`main`'den) | 2026-12-25 | 2026-12-25 | Yayımlanmamış 0.3.1'in içine girer; ayrı sürüm yok |
+| Üç ürün kararı (DA-16…DA-18) | ✅ PR #96; merge ve `v0.4.0` tag'i kullanıcının isteği (2026-12-26) | `bakim/uc-urun-karari` (`main`'den) | 2026-12-25 | 2026-12-26 | Sürüm 0.3.1 yerine **0.4.0** (kullanıcı, 2026-12-26; D-089 (1)); 0.3.1 hiç yayımlanmadı |
 
 Durum değerleri: `⏳ başlamadı` · `🔄 devam ediyor` · `⏸ duraklatıldı` (devir notuna bak) · `✅ tamam`
 
@@ -67,8 +67,8 @@ DA-1…DA-12 2026-11-27'de DECISIONS'a işlendi: D-099 (DA-1…6), D-100 (DA-7, 
 
 | İş | Neden | Ne gerekli |
 |---|---|---|
-| 0.3.1'in tag'i ve yayını | Yayın kullanıcının | `v0.3.1`; sonra baseline 0.3.1'e yükselir (`ci.yml`, `release.yml`) |
-| nuget.org'da 0.2.0'ı "deprecated" işaretlemek; CRM-Nominal ve MeshClick'in 0.3.1'e geçişi | Yayın hesabı ve tüketici repoları kullanıcının | 0.3.1 yayımlanınca |
+| 0.4.0'ın yayın onayı | `release` ortamı kullanıcının onayını bekler | GitHub'da onay; sonra baseline 0.4.0'a yükselir (`ci.yml`, `release.yml`) |
+| nuget.org'da 0.2.0'ı "deprecated" işaretlemek; CRM-Nominal ve MeshClick'in 0.4.0'a geçişi | Yayın hesabı ve tüketici repoları kullanıcının | 0.4.0 yayımlanınca |
 | GitHub'da private vulnerability reporting kapalı | Repo ayarı | Settings → Security'den açılır; `SECURITY.md`'nin düğmesi o zaman görünür |
 | `package-policy.json`'daki `protectedPaths` yerelde kaldırılmış durumda | Korumalı dosya, kullanıcı değiştirdi | Koşular bitince geri alınır |
 | Uzak `feat/overnight-gaps` branch'i | Merge edildi, silmek kullanıcının | GitHub'dan silinebilir |
@@ -95,5 +95,5 @@ Yalnız cevabı beklenen sorular. Cevaplanan soru cevabıyla birlikte arşivin "
 
 - **Davranış değişikliği:** audit satırını bilerek eklemeyen bir modül context'inin `IAuditableEntity` satırları artık damgalanır. Eski satırı duran modül değişmeden çalışır.
 - **0.3.0 şablonundan üretilmiş proje** kendi `HealthCheckProbeOptions`'ıyla çalışmaya devam eder; isterse `app.UseCoreProbes()`'a geçer.
-- **Kullanıcıda:** bu PR'ın merge onayı; DA-16…DA-18'in DECISIONS'a işlenmesi (korumalı dosya); `v0.3.1` tag'i ve yayını.
+- **Kullanıcıda:** `v0.4.0`'ın yayın onayı (GitHub `release` ortamı); DA-16…DA-18'in DECISIONS'a işlenmesi (korumalı dosya).
 - Q-40 sürüyor.

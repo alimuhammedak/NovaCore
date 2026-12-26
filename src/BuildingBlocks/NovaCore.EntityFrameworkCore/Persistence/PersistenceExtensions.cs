@@ -150,7 +150,7 @@ public static class PersistenceExtensions
         provider.GetRequiredService<IOptions<ModuleDatabaseOptions>>().Value.Configure!(provider, options);
         KeepMigrationHistoryIn(options, schema);
         configure(provider, options);
-        // Until 0.3.1 every module added this one itself; a module that still does keeps the one it has.
+        // Until 0.4.0 every module added this one itself; a module that still does keeps the one it has.
         if (options.Options.FindExtension<CoreOptionsExtension>()?.Interceptors?.OfType<AuditableEntityInterceptor>().Any() != true)
             options.AddInterceptors(provider.GetRequiredService<AuditableEntityInterceptor>());
         ((IDbContextOptionsBuilderInfrastructure)options).AddOrUpdateExtension(new TenantIsolationExtension());

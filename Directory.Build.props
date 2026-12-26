@@ -45,7 +45,7 @@
       1.0 is decided once the first real project runs on a release (D-089 (1), D-102 (1)). Prereleases add a suffix on
       the command line (dotnet pack -\-version-suffix preview.1); release.yml takes it from the v* tag (D-013).
     -->
-    <VersionPrefix>0.3.1</VersionPrefix>
+    <VersionPrefix>0.4.0</VersionPrefix>
     <RootNamespace>$(MSBuildProjectName)</RootNamespace>
     <AssemblyName>$(MSBuildProjectName)</AssemblyName>
   </PropertyGroup>

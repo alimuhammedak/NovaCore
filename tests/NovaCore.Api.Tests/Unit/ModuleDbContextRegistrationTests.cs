@@ -36,7 +36,7 @@ public class ModuleDbContextRegistrationTests
     [Fact]
     public void A_module_that_still_adds_the_audit_interceptor_itself_has_it_once()
     {
-        // The line every module needed until 0.3.1.
+        // The line every module needed until 0.4.0.
         var services = new ServiceCollection()
             .AddScoped<ICurrentUser, AnonymousUser>()
             .AddModuleDatabase((_, options) => options.UseSqlite("DataSource=:memory:"))
