@@ -62,7 +62,7 @@
       Hosting abstractions, options binding and the DbContext health check for NovaCore.EntityFrameworkCore, which has no ASP.NET Core dependency.
       Same 10.0.x servicing patch as the EF Core packages above.
     -->
-    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="10.0.16" />
   </ItemGroup>
