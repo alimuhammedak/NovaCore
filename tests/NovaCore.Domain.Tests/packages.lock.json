@@ -548,7 +548,7 @@
           "BMD.NovaCore.Abstractions": "[0.4.0, )",
           "Microsoft.AspNetCore.Authentication.JwtBearer": "[10.0.16, )",
           "Microsoft.AspNetCore.OpenApi": "[10.0.16, )",
-          "Microsoft.Bcl.Cryptography": "[10.0.16, )",
+          "Microsoft.Bcl.Cryptography": "[11.0.1, )",
           "Microsoft.Extensions.Caching.Hybrid": "[10.11.1, )",
           "Microsoft.Extensions.Http.Resilience": "[10.11.1, )"
         }
@@ -585,6 +585,7 @@
         "dependencies": {
           "BMD.NovaCore.AspNetCore": "[0.4.0, )",
           "BMD.NovaCore.EntityFrameworkCore": "[0.4.0, )",
+          "Microsoft.Bcl.Cryptography": "[11.0.1, )",
           "NovaCore.Modules.Catalog.Contracts": "[0.4.0, )",
           "NovaCore.Modules.Payments.Contracts": "[0.4.0, )",
           "Riok.Mapperly": "[4.3.1, )"
@@ -616,9 +617,9 @@
       },
       "Microsoft.Bcl.Cryptography": {
         "type": "CentralTransitive",
-        "requested": "[10.0.16, )",
-        "resolved": "10.0.16",
-        "contentHash": "RwBTKBhOWE9vu8iX9RQPoEooRSaBwGdQMK+fRRjzan21cmjstnitC5d31xmxzdtXnpxXSFVhw1GZFOIo7NTHkA=="
+        "requested": "[11.0.1, )",
+        "resolved": "11.0.1",
+        "contentHash": "FC0dFwWQH1P+oaCaHLT0pBYqzkHxEK0O7Ad1faVKx480/BFVw1t3a7q5pmWPVH/DqOsV8F+G+/BViy4oisbTAg=="
       },
       "Microsoft.EntityFrameworkCore": {
         "type": "CentralTransitive",
