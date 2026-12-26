@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.3.1] - 2026-12-25
+## [0.4.0] - 2026-12-26
 
 ### Added
 
@@ -16,6 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   no permission: the calling endpoint does.
 - Identity provider: the seeded roles' names are public constants, `IdentityRoles.Administrator` and `IdentityRoles.User`.
 - `Entity.RemoveDomainEvents(events)` forgets the given events and keeps the others.
+- `app.UseCoreProbes()` answers an orchestrator's probes outside Development: `/health` (readiness) and `/alive`
+  (liveness), without signing in, on the management port `HealthChecks:ProbePort` only. Without the setting, the
+  default, it does nothing. Call it before `UseCoreWeb`, and let the host listen on the port too. The template uses it
+  in place of its own `HealthCheckProbeOptions`; a project generated earlier keeps working as it is.
+- Identity provider: `AccountInvitations.InviteAsync(email, tenantName, ct)` names the tenant in the invitation email,
+  encoded; a sender with its own text reads `AccountEmail.TenantName`. The name is not stored and the email never
+  carries the tenant's id. A name over 200 characters or with a control character is refused
+  (`invitation.invalid_tenant_name`) and nobody is invited. `InviteAsync(email, ct)` works as before.
 
 ### Changed
 
@@ -43,6 +51,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Dependabot finds the tools (`dotnet-ef`, `nuget-license`) only there; move the file in an existing project to get their
   updates. The `dotnet tool` commands stay the same.
 - OpenTelemetry packages 1.22.0 (`BMD.NovaCore.OpenTelemetry`).
+- **Behaviour change:** `AddModuleDbContext` adds `AuditableEntityInterceptor` to every module context itself, as it
+  does the outbox and tenant isolation: a module that forgot the line saved its rows with empty stamps and no error.
+  Remove `options.AddInterceptors(services.GetRequiredService<AuditableEntityInterceptor>())` from the modules; one
+  that keeps it still has the interceptor once. A context that left it out on purpose gets its `IAuditableEntity` rows
+  stamped from now on. A host without an `ICurrentUser` (a worker) stamps `system` instead of failing.
+- A module database's health check fails after five seconds without an answer. It waited for the connection's own
+  timeout and its retries, which held up a probe.
 
 ### Fixed
 

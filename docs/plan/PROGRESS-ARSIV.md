@@ -1334,6 +1334,16 @@ F9.1'in alt adım tablosu arşivde (PROGRESS-ARSIV.md, "### Faz 9 F9.1 tablosu")
 
 ## Eski devir notları
 
+**2026-12-25, 0.3.1'in kalan işleri (kullanıcının isteği), branch `bakim/kalan-isler`.** Madde başına bir commit; ayrıntı commit mesajlarında ve CHANGELOG'da.
+
+- **Kapanan hatalar:** kayıt sırasında doğan event artık kaybolmuyor; silinen kurumun bekleyen mesajları önce gidiyor; kurum adı ve subject'te NUL reddediliyor; iki yönetici aynı anda kaldırılamıyor; hesap ile rolü, şifre ile onayı tek kayıtta; aynı adrese eşzamanlı iki kayıt ve aynı anda açılan iki host çözüldü (G-35).
+- **Araçlar:** `dotnet ef` düzeldi (kök neden şablon smoke testinin araç önbelleğiydi); Dependabot #85, #86, #88 ve #89 alındı, #87 (dotnet-ef 11) D-102 (9) gereği alınmadı.
+- **`eng/openapi-breaking-accepted.txt`:** üç satır doğruydu; `main`'e girdiği için dosyanın kendi kuralıyla silindi.
+- **Uçtan uca:** Api gerçek SQL Server'da, iki host aynı anda boş veritabanıyla açılarak denendi: kayıt, PKCE, 2FA, roller, davet, şifre sıfırlama, ürün, ödeme, çıkış. Şablondan üretilen projeler gerçek PostgreSQL'de aynı akıştan geçti; çok kurumlu olanda kurum izolasyonu da.
+- **Cevap bekleyen üç ürün kararı ve öneriler:** (1) sağlık uçları üretimde yalnız ayrı bir portta, `HealthChecks:ProbePort` boşsa kapalı: evet; (2) `InviteAsync` ve `AccountEmail`'e isteğe bağlı kurum adı, id'siz: evet; (3) `AddModuleDbContext` audit interceptor'ını kendisi eklesin, eski satır varsa iki kez eklemesin: evet.
+- **Koşuluyla duranlar:** SONRAYA'da, tüketicisi olmayan maddeler (Y-14).
+- Q-40 sürüyor.
+
 **2026-12-24, 0.2.1 bakımı ve Faz 11 (0.3.0) yazıldı (kullanıcının isteği, D-110, D-111).** Adımlar arşivin "Adımlar" bölümünde.
 
 - **0.2.1:** OpenIddict 7.10.1 ve nuget.org baseline'ı; PR #81 ile merge edildi, CI'da 838/838, SQL Server ve PostgreSQL dahil.
@@ -1728,7 +1738,9 @@ F9.1'in alt adım tablosu arşivde (PROGRESS-ARSIV.md, "### Faz 9 F9.1 tablosu")
 - (Faz 4b, F4b.2b) `GET /api/v1/payments` SQLite test veritabanında 500 dönüyor: liste `CreatedAtUtc`'ye (DateTimeOffset) göre sıralıyor, SQLite bunu çeviremiyor (R-068). SQL Server'da sorun yok, ama listenin başarı yolu testlenmiyor. Çözüm yolları: test context'lerinde DateTimeOffset'i sıralanabilir bir türe çeviren bir dönüştürücü ya da gerçek SQL Server'la test (Testcontainers, paket onayı gerekir).
 - (Faz 5) `PermissionResolverStartupCheck`'in hata mesajı "register the identity integration's resolver (e.g. the Identity module's)" diyor; Identity modülü Faz 3b'de kalktı. Çekirdek kodu, Faz 5'in kapsamı dışında. *Koşul:* çekirdeğe bir sonraki dokunuş; mesaj eklentinin resolver'ını ya da projenin kendi resolver'ını söylemeli.
 - (Faz 6a, F6a.6) **CodeQL'in ilk 4 uyarısı (6b girdisi), 2026-10-21, faz branch'i:**
-
+- ~~(Faz 2b, code review) DbContext health check'lerinde timeout yok. SQL Server'a erişilemezse `/health` bağlantı timeout'u kadar bekleyebilir. Uçlar yalnızca Development'ta olduğu için şimdi etkisi düşük. Production'da probe gerekince (D-022) `HealthCheckRegistration.Timeout` ile birlikte ele alınmalı.~~ → 2026-12-25: 5 saniyelik `HealthCheckRegistration.Timeout`, `AddModuleDbContext`'te (DA-16).
+- ~~(Faz 4a) Outbox interceptor'ını `AddModuleDbContext` ekliyor, audit interceptor'ını ise hâlâ her modül kendisi ekliyor. İkisini aynı yere toplamak modül kaydını kısaltır; modül ve CLAUDE.md değişikliği gerektiği için yapılmadı.~~ → 2026-12-25: `AddModuleDbContext` ikisini de ekliyor (DA-18).
+- ~~(Faz 5) Şablonun Development dışı probe örneği (`UseHealthChecks(path, port)`) testle korunmuyor: TestServer'da bağlantının yerel portu yok. *Koşul:* ilk container dağıtımında bir kez elle denenir.~~ → 2026-12-25: örnek `UseCoreProbes` olarak pakete taşındı; `ProductionProbeTests` gerçek Kestrel'de iki portla dener (DA-16).
 
 ## Cevaplanmış sorular (Q)
 

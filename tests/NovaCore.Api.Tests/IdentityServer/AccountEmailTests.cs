@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Encodings.Web;
 using System.Threading.Channels;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using NovaCore.Identity.OpenIddict;
 using Xunit;
@@ -119,6 +120,61 @@ public sealed class AccountEmailTests(AccountEmailTests.Fixture fixture) : IClas
             $"You have been invited to an account. <a href=\"{HtmlEncoder.Default.Encode(link)}\">Accept the invitation</a>. "
             + "The link works once, for 7 days. If you didn't expect it, ignore this email.",
             email.HtmlBody);
+    }
+
+    [Fact]
+    public async Task An_invitation_to_a_tenant_names_it_encoded()
+    {
+        const string address = "typed-tenant-invitation@novacore.test";
+        const string tenant = "Ak & Oğulları <a href=\"https://evil.test\">";
+
+        await using (var scope = _host.Services.CreateAsyncScope())
+        {
+            var invited = await scope.ServiceProvider.GetRequiredService<AccountInvitations>()
+                .InviteAsync(address, $" {tenant} ", TestContext.Current.CancellationToken);
+            Assert.True(invited.IsSuccess);
+        }
+
+        var email = await fixture.Emails.ReceiveAsync(address, AccountEmailKind.Invitation);
+        Assert.Equal(tenant, email.TenantName);
+        Assert.Equal("You're invited", email.Subject);
+        Assert.StartsWith($"You have been invited to {HtmlEncoder.Default.Encode(tenant)}. <a href=\"", email.HtmlBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("evil.test\">", email.HtmlBody, StringComparison.Ordinal);
+        Assert.DoesNotContain(tenant, email.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("  ")]
+    public async Task An_invitation_without_a_tenant_name_says_an_account(string? tenantName)
+    {
+        var address = $"typed-no-tenant-{(tenantName is null ? "null" : "blank")}@novacore.test";
+
+        await using (var scope = _host.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<AccountInvitations>()
+                .InviteAsync(address, tenantName, TestContext.Current.CancellationToken);
+        }
+
+        var email = await fixture.Emails.ReceiveAsync(address, AccountEmailKind.Invitation);
+        Assert.Null(email.TenantName);
+        Assert.StartsWith("You have been invited to an account. ", email.HtmlBody, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("line\r\nBcc: someone@evil.test", "break")]
+    [InlineData("nul\0", "nul")]
+    [InlineData(null, "long")]
+    public async Task An_unusable_tenant_name_invites_nobody(string? tenantName, string label)
+    {
+        var address = $"typed-bad-tenant-{label}@novacore.test";
+
+        await using var scope = _host.Services.CreateAsyncScope();
+        var invited = await scope.ServiceProvider.GetRequiredService<AccountInvitations>()
+            .InviteAsync(address, tenantName ?? new string('x', 201), TestContext.Current.CancellationToken);
+
+        Assert.Equal("invitation.invalid_tenant_name", invited.Error.Code);
+        Assert.Null(await scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>().FindByEmailAsync(address));
     }
 
     [Fact]

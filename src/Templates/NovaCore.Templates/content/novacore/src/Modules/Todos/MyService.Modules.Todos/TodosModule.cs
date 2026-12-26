@@ -27,10 +27,9 @@ public sealed class TodosModule : IModule
     public IServiceCollection AddModule(IServiceCollection services, IConfiguration configuration)
     {
         // The database is the host's choice (AddModuleDatabase in Program.cs); the module brings its schema, which also
-        // keeps its migration history, and its interceptors. Also adds the outbox interceptor and a "ready" health check
-        // for the context. The audit interceptor stamps CreatedBy/CreatedAtUtc/ModifiedBy/ModifiedAtUtc on every save.
-        services.AddModuleDbContext<TodosDbContext>(TodosDbContext.Schema, (serviceProvider, options) =>
-            options.AddInterceptors(serviceProvider.GetRequiredService<AuditableEntityInterceptor>()));
+        // keeps its migration history. Also adds the outbox interceptor, a "ready" health check for the context and the
+        // audit interceptor, which stamps CreatedBy/CreatedAtUtc/ModifiedBy/ModifiedAtUtc on every save.
+        services.AddModuleDbContext<TodosDbContext>(TodosDbContext.Schema, (_, _) => { });
 
         services.AddPermissionDefinitions<TodosPermissionProvider>();
 

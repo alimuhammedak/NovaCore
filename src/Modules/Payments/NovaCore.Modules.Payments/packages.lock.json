@@ -374,7 +374,7 @@
       "BMD.NovaCore.AspNetCore": {
         "type": "Project",
         "dependencies": {
-          "BMD.NovaCore.Abstractions": "[0.3.1, )",
+          "BMD.NovaCore.Abstractions": "[0.4.0, )",
           "Microsoft.AspNetCore.Authentication.JwtBearer": "[10.0.16, )",
           "Microsoft.AspNetCore.OpenApi": "[10.0.16, )",
           "Microsoft.Bcl.Cryptography": "[10.0.16, )",
@@ -385,7 +385,7 @@
       "BMD.NovaCore.EntityFrameworkCore": {
         "type": "Project",
         "dependencies": {
-          "BMD.NovaCore.Abstractions": "[0.3.1, )",
+          "BMD.NovaCore.Abstractions": "[0.4.0, )",
           "Microsoft.EntityFrameworkCore": "[10.0.16, )",
           "Microsoft.EntityFrameworkCore.Relational": "[10.0.16, )",
           "Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore": "[10.0.16, )",
@@ -396,13 +396,13 @@
       "novacore.modules.catalog.contracts": {
         "type": "Project",
         "dependencies": {
-          "BMD.NovaCore.Abstractions": "[0.3.1, )"
+          "BMD.NovaCore.Abstractions": "[0.4.0, )"
         }
       },
       "novacore.modules.payments.contracts": {
         "type": "Project",
         "dependencies": {
-          "BMD.NovaCore.Abstractions": "[0.3.1, )"
+          "BMD.NovaCore.Abstractions": "[0.4.0, )"
         }
       },
       "Microsoft.AspNetCore.Authentication.JwtBearer": {

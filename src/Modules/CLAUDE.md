@@ -47,10 +47,10 @@ they show a cross-module write through events both ways (DECISIONS D-034): a pay
 
 ## Rules specific to modules
 
-- **DbContext registration:** `services.AddModuleDbContext<<M>DbContext>(<M>DbContext.Schema, (sp, o) =>
-  o.AddInterceptors(sp.GetRequiredService<AuditableEntityInterceptor>()));` The host's `AddModuleDatabase` gives the
+- **DbContext registration:** `services.AddModuleDbContext<<M>DbContext>(<M>DbContext.Schema, (_, _) => { });` The host's `AddModuleDatabase` gives the
   provider, connection, retry and migrations assembly; `AddModuleDbContext` keeps the migration history in the schema
-  and adds the `OutboxInterceptor` itself; the context maps the table with `modelBuilder.AddOutbox()`.
+  and adds the `AuditableEntityInterceptor` and the `OutboxInterceptor` itself (the last argument configures options of
+  the module's own); the context maps the table with `modelBuilder.AddOutbox()`.
 - **Domain events:** an entity records one with `Raise(new SomethingHappened(...))` (a record deriving from
   `DomainEvent`). Saving the entity writes the event to the module's `outbox_messages` table in the same transaction.
   `ModuleRegistrationTests` checks that every module context maps the outbox.

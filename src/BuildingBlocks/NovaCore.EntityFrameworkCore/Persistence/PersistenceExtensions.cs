@@ -2,8 +2,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using NovaCore.Abstractions.Entities;
+using NovaCore.Abstractions.Identity;
 using NovaCore.Abstractions.MultiTenancy;
 using NovaCore.EntityFrameworkCore.Messaging;
 using NovaCore.EntityFrameworkCore.MultiTenancy;
@@ -19,6 +22,8 @@ public static class PersistenceExtensions
     // The readiness tag, as in the health-check guidance (R-049): /health includes these checks.
     private const string ReadyTag = "ready";
 
+    private static readonly TimeSpan DatabaseCheckTimeout = TimeSpan.FromSeconds(5);
+
     /// <summary>
     /// Registers the persistence services every module DbContext relies on: the audit-stamping interceptor, the startup
     /// migrations, which run only when <c>Database:ApplyMigrations</c> is true, and the outbox dispatcher, a background
@@ -31,9 +36,7 @@ public static class PersistenceExtensions
     {
         var services = builder.Services;
 
-        // Audit stamping runs inside the unit of work; scoped so it sees the request's ICurrentUser.
-        services.TryAddScoped<AuditableEntityInterceptor>();
-        services.TryAddSingleton(TimeProvider.System);
+        AddAuditStamping(services);
 
         // How the outbox dispatcher finds and runs the handlers of an event type, built once per type.
         services.TryAddSingleton<DomainEventHandlerInvokers>();
@@ -76,7 +79,7 @@ public static class PersistenceExtensions
 
     /// <summary>
     /// Registers a module's DbContext, advertises it for generic startup migration and adds a health check (named after
-    /// the context and tagged <c>ready</c>) that reports whether its database can be reached.
+    /// the context and tagged <c>ready</c>) that reports whether its database can be reached within five seconds.
     /// Each module keeps its own context (and its own schema) — the modular-monolith boundary at the DB level.
     /// The context gets the host's database (<see cref="AddModuleDatabase"/>) and keeps its migration history
     /// (<c>__EFMigrationsHistory</c>) in <paramref name="schema"/>, so each module's migrations apply on their own.
@@ -89,15 +92,14 @@ public static class PersistenceExtensions
     /// tenant row without a tenant fails; and <c>IgnoreQueryFilters()</c> without names fails on a context that has
     /// tenant entities. A context without tenant entities is unaffected. <see cref="TenantData"/> (registered here)
     /// deletes a tenant's rows from every module context.
-    /// Also registers <see cref="AuditableEntityInterceptor"/> (and the <see cref="TimeProvider"/> it stamps with), which
-    /// module contexts add to their options, so the context resolves whether or not the host has called
-    /// <see cref="AddCorePersistence"/> yet.
+    /// It also gets <see cref="AuditableEntityInterceptor"/>, which stamps who created and changed its
+    /// <see cref="IAuditableEntity"/> rows and when, unless <paramref name="configure"/> has added it already.
     /// </summary>
     /// <typeparam name="TContext">The module's DbContext.</typeparam>
     /// <param name="services">The service collection.</param>
     /// <param name="schema">The module's schema, the one its model sets with <c>HasDefaultSchema</c>.</param>
     /// <param name="configure">
-    /// Configures the module's own context options, such as its interceptors, after the host's database. Not the
+    /// Configures the module's own context options, such as interceptors of its own, after the host's database. Not the
     /// provider: the host chooses that.
     /// </param>
     /// <returns><paramref name="services"/>, for chaining.</returns>
@@ -115,20 +117,7 @@ public static class PersistenceExtensions
             ServiceDescriptor.Singleton<IValidateOptions<ModuleDatabaseOptions>, ModuleDatabaseOptionsValidator>());
         services.AddOptions<ModuleDatabaseOptions>().ValidateOnStart();
 
-        // The history table, the tenant isolation and the outbox interceptor are added here rather than by each module: a
-        // module that forgot the first would share one history table with the others, one that forgot the second would
-        // read and write every tenant's rows, and one that forgot the third would lose its events, without an error.
-        services.AddDbContext<TContext>((provider, options) =>
-        {
-            provider.GetRequiredService<IOptions<ModuleDatabaseOptions>>().Value.Configure!(provider, options);
-            KeepMigrationHistoryIn(options, schema);
-            configure(provider, options);
-            ((IDbContextOptionsBuilderInfrastructure)options).AddOrUpdateExtension(new TenantIsolationExtension());
-            options.AddInterceptors(
-                provider.GetRequiredService<TenantWriteGuard>(),
-                TenantQueryGuard.Instance,
-                provider.GetRequiredService<OutboxInterceptor>());
-        });
+        services.AddDbContext<TContext>((provider, options) => ConfigureModuleContext(provider, options, schema, configure));
         services.AddSingleton(new ModuleDbContextDescriptor(typeof(TContext)));
         services.TryAddScoped<TenantContext>();
         services.TryAddSingleton(provider => new TenantData(
@@ -136,10 +125,48 @@ public static class PersistenceExtensions
             provider.GetServices<ModuleDbContextDescriptor>()));
         services.TryAddSingleton<TenantWriteGuard>();
         services.TryAddSingleton<OutboxInterceptor>();
-        services.TryAddScoped<AuditableEntityInterceptor>();
-        services.TryAddSingleton(TimeProvider.System);
+        AddAuditStamping(services);
         services.AddHealthChecks().AddDbContextCheck<TContext>(tags: [ReadyTag]);
+        // AddDbContextCheck takes no timeout: a database that doesn't answer would hold a probe for the connection's own
+        // timeout, times its retries.
+        services.Configure<HealthCheckServiceOptions>(options =>
+        {
+            foreach (var check in options.Registrations.Where(check => string.Equals(check.Name, typeof(TContext).Name, StringComparison.Ordinal)))
+                check.Timeout = DatabaseCheckTimeout;
+        });
         return services;
+    }
+
+    // The history table, the audit stamps, the tenant isolation and the outbox interceptor are added here rather than by
+    // each module: one that forgot the first would share one history table with the others, one that forgot the stamps
+    // would leave them empty, one that forgot the isolation would read and write every tenant's rows, and one that forgot
+    // the outbox would lose its events, without an error.
+    private static void ConfigureModuleContext(
+        IServiceProvider provider,
+        DbContextOptionsBuilder options,
+        string schema,
+        Action<IServiceProvider, DbContextOptionsBuilder> configure)
+    {
+        provider.GetRequiredService<IOptions<ModuleDatabaseOptions>>().Value.Configure!(provider, options);
+        KeepMigrationHistoryIn(options, schema);
+        configure(provider, options);
+        // Until 0.4.0 every module added this one itself; a module that still does keeps the one it has.
+        if (options.Options.FindExtension<CoreOptionsExtension>()?.Interceptors?.OfType<AuditableEntityInterceptor>().Any() != true)
+            options.AddInterceptors(provider.GetRequiredService<AuditableEntityInterceptor>());
+        ((IDbContextOptionsBuilderInfrastructure)options).AddOrUpdateExtension(new TenantIsolationExtension());
+        options.AddInterceptors(
+            provider.GetRequiredService<TenantWriteGuard>(),
+            TenantQueryGuard.Instance,
+            provider.GetRequiredService<OutboxInterceptor>());
+    }
+
+    // Audit stamping runs inside the unit of work; scoped so it sees the request's ICurrentUser. A host without one (a
+    // worker, which has no AddCoreWeb) has no caller: its rows are stamped "system".
+    private static void AddAuditStamping(IServiceCollection services)
+    {
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddScoped(provider => new AuditableEntityInterceptor(
+            provider.GetService<ICurrentUser>() ?? NoCurrentUser.Instance, provider.GetRequiredService<TimeProvider>()));
     }
 
     // The provider's own builder (MigrationsHistoryTable) is out of reach here, as the host chose the provider. Every

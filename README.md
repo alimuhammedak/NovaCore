@@ -43,7 +43,7 @@ iskelet üreten **şablon** (`BMD.NovaCore.Templates`). Paketler NovaCore'un sor
 
 ```bash
 # 1) Şablon paketi (nuget.org, token'sız)
-dotnet new install BMD.NovaCore.Templates::0.3.1
+dotnet new install BMD.NovaCore.Templates::0.4.0
 
 # 2) Proje
 dotnet new novacore -n SiparisServisi                    # kimlik sağlayıcı host'un içinde (--auth BuiltIn), SQL Server (--db SqlServer)
@@ -477,7 +477,10 @@ başarılı bir giriş ya da bağlantılı sıfırlamaya kadar çalışmaz. Her 
 karşılaştırılmaz ve kodu bitirir. Yanlış kod hesabı kilitlemez. Başarı bütün oturumları kapatır, giriş yapmaz. Bağlantılı yol (`/account/forgot-password`) yedek olarak kalır.
 
 **Davet:** ürün kendi ucunda (kendi izniyle) `AccountInvitations.InviteAsync(email)` çağırır (`Result<Guid>`,
-`.ToHttpResult(...)`); dönen `sub` ile üyeliği kendisi ekler (`TenantDirectory.AddMemberAsync(tenant, sub, roles)`). Platformun yöneticileri için
+`.ToHttpResult(...)`); dönen `sub` ile üyeliği kendisi ekler (`TenantDirectory.AddMemberAsync(tenant, sub, roles)`).
+E-postada kurumun adı da geçsin istenirse `InviteAsync(email, tenantName, ct)`: hazır metin adı encode ederek yazar, kendi göndericin onu
+`AccountEmail.TenantName`'den alır. Adı istekten değil kayıtlı kurumdan ver; e-postaya kurumun id'si konmaz. 200 karakteri aşan ya da
+kontrol karakteri içeren ad `invitation.invalid_tenant_name` (400). Platformun yöneticileri için
 `POST /api/v1/admin/invitations` (`identity:invitations:create`). E-postadaki bağlantı `Identity:SignIn:InvitationPath`'i
 (varsayılan `/accept-invitation`) `?token=` ile açar; ekran `POST /api/v1/auth/invitations/status` (`{ token }`) ile
 adresi gösterir, `POST /api/v1/auth/invitations/accept` (`{ token, password }`) ile şifreyi kurar ve e-postayı onaylar.
@@ -614,10 +617,10 @@ Açılınca tarayıcı **Scalar API arayüzünü** (`/scalar/v1`) açar. Bağlan
 > `Unhealthy` (503) döner, çünkü modül veritabanlarına ulaşamaz. DB'ye dokunan endpoint'ler düzgün bir
 > **RFC 9457 ProblemDetails** ile yanıt verir.
 >
-> `/health` ve `/alive` yalnızca Development'ta map'lenir (DECISIONS D-022). Production'da probe gerekiyorsa host
-> kendi kaydını yapar. `RequireHost` Host header'ına güvendiği için sahtelenebilir; port kontrolü
-> `ConnectionInfo.LocalPort` ile yapılmalıdır. Şablonun `Program.cs`'i bunu `UseHealthChecks(path, port)` ile
-> `HealthChecks:ProbePort`'ta yapar.
+> `/health` ve `/alive` yalnızca Development'ta map'lenir (DECISIONS D-022). Diğer ortamlarda `app.UseCoreProbes()`
+> (`UseCoreWeb`'den önce) ikisini yalnız `HealthChecks:ProbePort`'taki yönetim portunda, giriş istemeden cevaplar; ayar
+> boşsa hiçbir şey açmaz. Kontrol bağlantının yerel portuyladır: istemci onu Host header'ı gibi seçemez. Host o portu da
+> dinlemeli, port küme dışına açılmamalıdır; `AllowedHosts` daraltılmışsa probe izinli bir `Host` başlığı yollar (yoksa 400). Bir modül veritabanı 5 saniyede cevap vermezse `/health` `Unhealthy` döner.
 
 Şablondan yeni proje açmak için bkz. [Yeni Proje (Tüketici Rehberi)](#yeni-proje-tüketici-rehberi). Şablonu bu
 repodan denemek: `bash eng/template-smoke.sh` (bütün paketleri yerel bir feed'e pack eder, kimlik, veritabanı ve çok
@@ -819,7 +822,7 @@ builder.Services.AddModuleDatabase((services, db) => db.UseSqlServer(/* bağlant
 
 // Kimlik sağlayıcı (eklenti): Jwt:Authority'nin gösterdiği token'ları üretir; store'u host'un veritabanında
 builder.AddCoreIdentityServer();
-builder.Services.AddModuleDbContext<IdentityServerDbContext>(IdentityServerDbContext.Schema, /* interceptor'lar */);
+builder.Services.AddModuleDbContext<IdentityServerDbContext>(IdentityServerDbContext.Schema, (_, _) => { });
 
 // Çok kiracılılık (eklenti): kurumlar ve üyelikler; store'u host'un veritabanında
 builder.AddCoreMultiTenancy();
@@ -832,6 +835,7 @@ builder.AddModule<PaymentsModule>();
 var app = builder.Build();
 
 app.UseSerilogRequestLogging();                    // istek başına bir log satırı
+app.UseCoreProbes();                               // /health, /alive yalnız HealthChecks:ProbePort'ta (boşsa kapalı)
 app.UseCoreWeb();                                  // security headers, exception handling, auth, rate limiter, OpenAPI (Development)
 app.MapCoreScalar();                               // Scalar UI (Development)
 app.MapCoreIdentityServer();                       // /connect/*, giriş sayfası, /api/v1/auth/*, /api/v1/admin/*
@@ -862,9 +866,8 @@ public sealed class OrdersModule : IModule
 
     public IServiceCollection AddModule(IServiceCollection services, IConfiguration configuration)
     {
-        // Veritabanını host seçer (AddModuleDatabase); modül şemasını ve interceptor'larını verir.
-        services.AddModuleDbContext<OrdersDbContext>(OrdersDbContext.Schema,
-            (sp, o) => o.AddInterceptors(sp.GetRequiredService<AuditableEntityInterceptor>()));
+        // Veritabanını host seçer (AddModuleDatabase); modül şemasını verir. Audit damgası ve outbox kendiliğinden gelir.
+        services.AddModuleDbContext<OrdersDbContext>(OrdersDbContext.Schema, (_, _) => { });
         services.AddValidation();   // .NET 10 validation; generator yalnızca bu çağrının assembly'sini kapsar
         return services;
     }
@@ -1082,7 +1085,7 @@ Keycloak kullanıcıları için bir `IPermissionResolver` kaydeder.
 - **Kendi metninle e-posta:** `IEmailSender`'ın `SendAsync(AccountEmail, CancellationToken)` üyesini uygula. `AccountEmail`
   türü (`AccountEmailKind`: `EmailConfirmation`, `PasswordSetup`, `PasswordResetLink`, `PasswordResetCode`, `Invitation`),
   alıcıyı, hazır İngilizce konu ve HTML'i, ayrıca linki (`Link`, düz URL: HTML'e yazarken encode et) ya da kodu (`Code`)
-  ayrı verir; konu karşılaştırmak ya da HTML'den link ayıklamak gerekmez. Yalnız eski
+  ayrı verir, davette kurumun adını da (`TenantName`, düz metin: encode et); konu karşılaştırmak ya da HTML'den link ayıklamak gerekmez. Yalnız eski
   `SendAsync(toEmail, subject, htmlBody, ...)` üyesini uygulayan gönderici aynı e-postayı almaya devam eder. Başka bir
   göndericiyi saran gönderici iki üyeyi de uygular. `ToString()` yalnız türü yazar; link, kod ve gövde kimlik bilgisidir,
   loglama.
@@ -1352,14 +1355,14 @@ MTP moduna alır. Çözüm `--solution` ile verilir, xUnit'in kendi seçenekleri
    (BuildingBlocks kaynağı, plan belgeleri, `.claude/`, `release.yml`, PublicAPI dosyaları) şablona girmez. Kurulum ve
    kullanım: [Yeni Proje (Tüketici Rehberi)](#yeni-proje-tüketici-rehberi).
    ```bash
-   dotnet new install BMD.NovaCore.Templates::0.3.1
+   dotnet new install BMD.NovaCore.Templates::0.4.0
    dotnet new novacore -n YeniProje --auth BuiltIn   # ya da External: yalnızca Jwt:Authority, kimlik sağlayıcı yok
    ```
 2. **Lokal/özel NuGet paketi (BuildingBlocks için):** yalnızca stabil çekirdeği versiyonlu paketleyip
    bir bug fix'i tüm projelere yayın.
    ```bash
-   dotnet pack NovaCore.slnx -c Release -o ./artifacts                               # 0.3.1
-   dotnet pack NovaCore.slnx -c Release -o ./artifacts --version-suffix preview.1    # 0.3.1-preview.1
+   dotnet pack NovaCore.slnx -c Release -o ./artifacts                               # 0.4.0
+   dotnet pack NovaCore.slnx -c Release -o ./artifacts --version-suffix preview.1    # 0.4.0-preview.1
    # artifacts/ klasörünü lokal feed olarak ekleyin, sonra: dotnet add package BMD.NovaCore.AspNetCore (ve ihtiyaca göre diğerleri)
    ```
    - Sekiz kütüphane paketi ve şablon paketi üretilir: çekirdek `BMD.NovaCore.Abstractions`, `BMD.NovaCore.AspNetCore`,
@@ -1380,7 +1383,7 @@ MTP moduna alır. Çözüm `--solution` ile verilir, xUnit'in kendi seçenekleri
      yayından sonra ikisi birlikte yayımlanan sürüme yükseltilir.** `Directory.Build.props`'a yazılmaz: baseline her
      restore'da `PackageDownload` olur ve pack etmeyen her restore da önceki sürümün paketlerini indirirdi (RESEARCH
      R-162). Baseline paketleri nuget.org'dan iner; yerelde baseline'la pack de token istemez.
-   - Yayın `.github/workflows/release.yml` ile yapılır. `VersionPrefix` ile eşleşen bir `v*` tag'i (ör. `v0.3.1`; önizleme için `v0.3.1-preview.1`) nuget.org'a push eder (DECISIONS D-108).
+   - Yayın `.github/workflows/release.yml` ile yapılır. `VersionPrefix` ile eşleşen bir `v*` tag'i (ör. `v0.4.0`; önizleme için `v0.4.0-preview.1`) nuget.org'a push eder (DECISIONS D-108).
      `build` job'u yalnızca okuma izniyle derler, test eder, pack eder ve kütüphane başına bir CycloneDX SBOM'u üretir.
      `publish` job'u `release` environment'ında sahibinin onayını bekler; paketlerin build provenance'ını imzalar
      (`actions/attest`) ve `.snupkg`'leriyle push eder (DECISIONS D-051 (6)). nuget.org anahtarı saklanmaz: Trusted

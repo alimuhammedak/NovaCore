@@ -50,6 +50,8 @@ public class HealthEndpointsTests(NovaCoreApiFactory factory) : IClassFixture<No
         {
             var check = Assert.Single(registrations, registration => string.Equals(registration.Name, context, StringComparison.Ordinal));
             Assert.Contains("ready", check.Tags);
+            // A database that doesn't answer must not hold a probe for its connection's own timeout.
+            Assert.Equal(TimeSpan.FromSeconds(5), check.Timeout);
         }
     }
 

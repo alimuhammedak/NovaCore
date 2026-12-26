@@ -26,10 +26,9 @@ public sealed class CatalogModule : IModule
 
     public IServiceCollection AddModule(IServiceCollection services, IConfiguration configuration)
     {
-        // The database is the host's choice (AddModuleDatabase); the module brings its schema and its interceptors.
-        // Auditing (CreatedBy/ModifiedAt) is stamped centrally for every module.
-        services.AddModuleDbContext<CatalogDbContext>(CatalogDbContext.Schema, (serviceProvider, options) =>
-            options.AddInterceptors(serviceProvider.GetRequiredService<AuditableEntityInterceptor>()));
+        // The database is the host's choice (AddModuleDatabase); the module brings its schema. Auditing
+        // (CreatedBy/ModifiedAt) and the outbox come with the registration.
+        services.AddModuleDbContext<CatalogDbContext>(CatalogDbContext.Schema, (_, _) => { });
 
         // The module's public, in-process API for other modules.
         services.AddScoped<IProductCatalog, ProductCatalog>();

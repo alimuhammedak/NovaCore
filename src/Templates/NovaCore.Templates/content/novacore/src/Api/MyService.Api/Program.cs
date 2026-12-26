@@ -1,7 +1,4 @@
-using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
-using MyService.Api;
 using MyService.Modules.Todos;
 using NovaCore.AspNetCore.Hosting;
 using NovaCore.AspNetCore.Modules;
@@ -42,8 +39,7 @@ builder.Services.AddModuleDatabase((services, db) => db.UseNpgsql(
 // The OpenID Connect provider issuing the tokens Jwt:Authority points at: this host. Its store is a context of the
 // database above, with its migrations in Identity/Migrations. After AddCorePersistence, so migrations run before seeding.
 builder.AddCoreIdentityServer();
-builder.Services.AddModuleDbContext<IdentityServerDbContext>(IdentityServerDbContext.Schema,
-    (services, db) => db.AddInterceptors(services.GetRequiredService<AuditableEntityInterceptor>()));
+builder.Services.AddModuleDbContext<IdentityServerDbContext>(IdentityServerDbContext.Schema, (_, _) => { });
 #else
 #if (multitenancy)
 // The tokens come from an external OpenID Connect provider (Jwt:Authority). Permissions are resolved on the server, never
@@ -66,27 +62,12 @@ builder.AddCoreMultiTenancy();
 builder.Services.AddModuleDbContext<MultiTenancyDbContext>(MultiTenancyDbContext.Schema, (_, _) => { });
 #endif
 
-// The management port of the probes below, validated when the host starts.
-builder.Services.AddOptions<HealthCheckProbeOptions>()
-    .BindConfiguration(HealthCheckProbeOptions.SectionName)
-    .ValidateOnStart();
-builder.Services.AddSingleton<IValidateOptions<HealthCheckProbeOptions>, HealthCheckProbeOptionsValidator>();
-
 // Modules, after AddCorePersistence. Their endpoints map in this order.
 builder.AddModule<TodosModule>();
 
 var app = builder.Build();
 
-// Probes outside Development (where MapDefaultEndpoints maps them below): only on the management port in
-// HealthChecks:ProbePort, which the host must also listen on. The check is on the connection's local port, which a client
-// can't spoof the way it can the Host header that RequireHost reads. Before UseCoreWeb, which requires a signed-in caller.
-if (!app.Environment.IsDevelopment()
-    && app.Services.GetRequiredService<IOptions<HealthCheckProbeOptions>>().Value.ProbePort is { } probePort)
-{
-    app.UseHealthChecks("/health", probePort, new HealthCheckOptions());
-    app.UseHealthChecks("/alive", probePort, new HealthCheckOptions { Predicate = check => check.Tags.Contains("live") });
-}
-
+app.UseCoreProbes();                               // /health and /alive on HealthChecks:ProbePort only; before UseCoreWeb, which asks for a signed-in caller
 app.UseCoreWeb();                                  // forwarded headers, security headers, exception handling, auth, rate limiter
 #if (BuiltInAuth)
 app.MapCoreScalar(scalar => scalar                // Scalar UI at /scalar/v1 (Development), signing in through this host

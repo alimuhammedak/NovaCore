@@ -39,6 +39,12 @@ public sealed class AccountInvitations
     private static readonly Error InvalidDisplayName = Error.Validation(
         "invitation.invalid_display_name", $"The display name is longer than {ApplicationUser.MaxDisplayNameLength} characters or holds a NUL character.");
 
+    // The multi-tenancy add-on's limit of a tenant's name; the add-ons don't know each other.
+    private const int MaxTenantNameLength = 200;
+
+    private static readonly Error InvalidTenantName = Error.Validation(
+        "invitation.invalid_tenant_name", $"The tenant's name is longer than {MaxTenantNameLength} characters or holds a control character.");
+
     private readonly UserManager<ApplicationUser> _users;
     private readonly IdentityServerDbContext _store;
     private readonly EmailQueue _emails;
@@ -80,9 +86,33 @@ public sealed class AccountInvitations
     /// user name (Identity's <c>AllowedUserNameCharacters</c>), or <c>invitation.address_taken</c> (conflict) when another
     /// account holds it as its user name. Two invitations racing to create one account both invite the one created.
     /// </returns>
-    public async Task<Result<Guid>> InviteAsync(string email, CancellationToken cancellationToken = default)
+    public Task<Result<Guid>> InviteAsync(string email, CancellationToken cancellationToken) =>
+        InviteAsync(email, tenantName: null, cancellationToken);
+
+    /// <summary>
+    /// Invites as <see cref="InviteAsync(string, CancellationToken)"/> does, and names in the email the tenant the person is
+    /// invited to (<see cref="AccountEmail.TenantName"/>). Only the email carries the name: it isn't stored, and the
+    /// invitation gives no access to the tenant.
+    /// </summary>
+    /// <param name="email">The invited person's email address.</param>
+    /// <param name="tenantName">
+    /// The tenant's name, at most 200 characters; null or blank for none. Pass the stored name of a tenant the caller may
+    /// invite to, not text from the request: the recipient reads it as the provider's word.
+    /// </param>
+    /// <param name="cancellationToken">Cancels saving the invitation.</param>
+    /// <returns>
+    /// As <see cref="InviteAsync(string, CancellationToken)"/>; or <c>invitation.invalid_tenant_name</c> (validation), with
+    /// nobody invited, when the name is too long or holds a control character (a line break could add a header where a
+    /// sender puts the name in the subject).
+    /// </returns>
+    public async Task<Result<Guid>> InviteAsync(
+        string email, string? tenantName = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(email);
+
+        tenantName = string.IsNullOrWhiteSpace(tenantName) ? null : tenantName.Trim();
+        if (tenantName is not null && (tenantName.Length > MaxTenantNameLength || tenantName.Any(char.IsControl)))
+            return Result.Failure<Guid>(InvalidTenantName);
 
         var account = await FindOrCreateAsync(email, displayName: null);
         if (account.IsFailure)
@@ -109,9 +139,10 @@ public sealed class AccountInvitations
             Kind = AccountEmailKind.Invitation,
             ToEmail = user.Email!,
             Subject = "You're invited",
-            HtmlBody = $"You have been invited to an account. <a href=\"{HtmlEncoder.Default.Encode(link)}\">Accept the invitation</a>. "
+            HtmlBody = $"You have been invited to {(tenantName is null ? "an account" : HtmlEncoder.Default.Encode(tenantName))}. <a href=\"{HtmlEncoder.Default.Encode(link)}\">Accept the invitation</a>. "
                 + $"The link works once, for {Lifetime.TotalDays:0} days. If you didn't expect it, ignore this email.",
-            Link = link
+            Link = link,
+            TenantName = tenantName
         });
         // The audit names who invited, the signed-in caller of the endpoint that called this (none outside a request).
         _audit.InvitationCreated(user.Id, _currentUser.UserId);
@@ -125,7 +156,7 @@ public sealed class AccountInvitations
     /// (<c>account_created</c>) with the signed-in caller's id (none outside a request), and nothing for an existing one.
     /// </summary>
     /// <remarks>
-    /// Nobody signs in to the account until the address's mailbox has set its password. <see cref="InviteAsync"/> sends the
+    /// Nobody signs in to the account until the address's mailbox has set its password. <see cref="InviteAsync(string, CancellationToken)"/> sends the
     /// link for that whenever the product is ready. Until then resending the confirmation and resetting the password send
     /// nothing, but registering the address (while <c>Identity:SignIn:AllowRegistration</c> is on) emails the mailbox a link
     /// that sets the password and confirms the address, as for an invited account: its owner may get in before the
@@ -143,7 +174,7 @@ public sealed class AccountInvitations
     /// <param name="cancellationToken">Cancels the call before anything is saved.</param>
     /// <returns>
     /// The account's id, the <c>sub</c> of its tokens; or <c>invitation.invalid_display_name</c> (validation) when the name is
-    /// too long or holds a NUL character, which PostgreSQL can't store; or, as for <see cref="InviteAsync"/>, <c>invitation.invalid_email</c> (validation) or
+    /// too long or holds a NUL character, which PostgreSQL can't store; or, as for <see cref="InviteAsync(string, CancellationToken)"/>, <c>invitation.invalid_email</c> (validation) or
     /// <c>invitation.address_taken</c> (conflict). Two calls racing to create one account both return the one created.
     /// </returns>
     public async Task<Result<Guid>> CreateAccountAsync(string email, string? displayName, CancellationToken cancellationToken)

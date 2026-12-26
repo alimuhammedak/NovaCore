@@ -100,7 +100,8 @@ override NovaCore.Identity.OpenIddict.TwoFactorSetupRequest.ToString() -> string
 static NovaCore.Identity.OpenIddict.TwoFactorSetupRequest.operator !=(NovaCore.Identity.OpenIddict.TwoFactorSetupRequest? left, NovaCore.Identity.OpenIddict.TwoFactorSetupRequest? right) -> bool
 static NovaCore.Identity.OpenIddict.TwoFactorSetupRequest.operator ==(NovaCore.Identity.OpenIddict.TwoFactorSetupRequest? left, NovaCore.Identity.OpenIddict.TwoFactorSetupRequest? right) -> bool
 NovaCore.Identity.OpenIddict.AccountInvitations
-NovaCore.Identity.OpenIddict.AccountInvitations.InviteAsync(string! email, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<NovaCore.Abstractions.Results.Result<System.Guid>!>!
+NovaCore.Identity.OpenIddict.AccountInvitations.InviteAsync(string! email, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<NovaCore.Abstractions.Results.Result<System.Guid>!>!
+NovaCore.Identity.OpenIddict.AccountInvitations.InviteAsync(string! email, string? tenantName = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<NovaCore.Abstractions.Results.Result<System.Guid>!>!
 NovaCore.Identity.OpenIddict.InvitationAcceptRequest
 NovaCore.Identity.OpenIddict.InvitationAcceptRequest.<Clone>$() -> NovaCore.Identity.OpenIddict.InvitationAcceptRequest!
 NovaCore.Identity.OpenIddict.InvitationAcceptRequest.Deconstruct(out string! Token, out string! Password) -> void
@@ -211,6 +212,8 @@ NovaCore.Identity.OpenIddict.AccountEmail.Link.get -> string?
 NovaCore.Identity.OpenIddict.AccountEmail.Link.init -> void
 NovaCore.Identity.OpenIddict.AccountEmail.Subject.get -> string!
 NovaCore.Identity.OpenIddict.AccountEmail.Subject.init -> void
+NovaCore.Identity.OpenIddict.AccountEmail.TenantName.get -> string?
+NovaCore.Identity.OpenIddict.AccountEmail.TenantName.init -> void
 NovaCore.Identity.OpenIddict.AccountEmail.ToEmail.get -> string!
 NovaCore.Identity.OpenIddict.AccountEmail.ToEmail.init -> void
 NovaCore.Identity.OpenIddict.AccountEmailKind

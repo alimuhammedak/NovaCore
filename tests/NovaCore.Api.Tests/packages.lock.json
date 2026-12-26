@@ -1317,7 +1317,7 @@
       "BMD.NovaCore.AspNetCore": {
         "type": "Project",
         "dependencies": {
-          "BMD.NovaCore.Abstractions": "[0.3.1, )",
+          "BMD.NovaCore.Abstractions": "[0.4.0, )",
           "Microsoft.AspNetCore.Authentication.JwtBearer": "[10.0.16, )",
           "Microsoft.AspNetCore.OpenApi": "[10.0.16, )",
           "Microsoft.Bcl.Cryptography": "[10.0.16, )",
@@ -1328,7 +1328,7 @@
       "BMD.NovaCore.EntityFrameworkCore": {
         "type": "Project",
         "dependencies": {
-          "BMD.NovaCore.Abstractions": "[0.3.1, )",
+          "BMD.NovaCore.Abstractions": "[0.4.0, )",
           "Microsoft.EntityFrameworkCore": "[10.0.16, )",
           "Microsoft.EntityFrameworkCore.Relational": "[10.0.16, )",
           "Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore": "[10.0.16, )",
@@ -1339,7 +1339,7 @@
       "BMD.NovaCore.Identity.OpenIddict": {
         "type": "Project",
         "dependencies": {
-          "BMD.NovaCore.AspNetCore": "[0.3.1, )",
+          "BMD.NovaCore.AspNetCore": "[0.4.0, )",
           "Microsoft.AspNetCore.Identity.EntityFrameworkCore": "[10.0.16, )",
           "OpenIddict.EntityFrameworkCore": "[7.10.1, )",
           "OpenIddict.Server.AspNetCore": "[7.10.1, )"
@@ -1348,8 +1348,8 @@
       "BMD.NovaCore.MultiTenancy": {
         "type": "Project",
         "dependencies": {
-          "BMD.NovaCore.AspNetCore": "[0.3.1, )",
-          "BMD.NovaCore.EntityFrameworkCore": "[0.3.1, )",
+          "BMD.NovaCore.AspNetCore": "[0.4.0, )",
+          "BMD.NovaCore.EntityFrameworkCore": "[0.4.0, )",
           "Microsoft.EntityFrameworkCore.Relational": "[10.0.16, )"
         }
       },
@@ -1380,49 +1380,49 @@
       "novacore.api": {
         "type": "Project",
         "dependencies": {
-          "BMD.NovaCore.AspNetCore": "[0.3.1, )",
-          "BMD.NovaCore.EntityFrameworkCore": "[0.3.1, )",
-          "BMD.NovaCore.Identity.OpenIddict": "[0.3.1, )",
-          "BMD.NovaCore.MultiTenancy": "[0.3.1, )",
-          "BMD.NovaCore.OpenTelemetry": "[0.3.1, )",
-          "BMD.NovaCore.Scalar": "[0.3.1, )",
-          "BMD.NovaCore.Serilog": "[0.3.1, )",
+          "BMD.NovaCore.AspNetCore": "[0.4.0, )",
+          "BMD.NovaCore.EntityFrameworkCore": "[0.4.0, )",
+          "BMD.NovaCore.Identity.OpenIddict": "[0.4.0, )",
+          "BMD.NovaCore.MultiTenancy": "[0.4.0, )",
+          "BMD.NovaCore.OpenTelemetry": "[0.4.0, )",
+          "BMD.NovaCore.Scalar": "[0.4.0, )",
+          "BMD.NovaCore.Serilog": "[0.4.0, )",
           "Microsoft.EntityFrameworkCore.SqlServer": "[10.0.16, )",
-          "NovaCore.Modules.Catalog": "[0.3.1, )",
-          "NovaCore.Modules.Payments": "[0.3.1, )",
+          "NovaCore.Modules.Catalog": "[0.4.0, )",
+          "NovaCore.Modules.Payments": "[0.4.0, )",
           "System.Security.Cryptography.Pkcs": "[10.0.16, )"
         }
       },
       "novacore.modules.catalog": {
         "type": "Project",
         "dependencies": {
-          "BMD.NovaCore.AspNetCore": "[0.3.1, )",
-          "BMD.NovaCore.EntityFrameworkCore": "[0.3.1, )",
-          "NovaCore.Modules.Catalog.Contracts": "[0.3.1, )",
-          "NovaCore.Modules.Payments.Contracts": "[0.3.1, )",
+          "BMD.NovaCore.AspNetCore": "[0.4.0, )",
+          "BMD.NovaCore.EntityFrameworkCore": "[0.4.0, )",
+          "NovaCore.Modules.Catalog.Contracts": "[0.4.0, )",
+          "NovaCore.Modules.Payments.Contracts": "[0.4.0, )",
           "Riok.Mapperly": "[4.3.1, )"
         }
       },
       "novacore.modules.catalog.contracts": {
         "type": "Project",
         "dependencies": {
-          "BMD.NovaCore.Abstractions": "[0.3.1, )"
+          "BMD.NovaCore.Abstractions": "[0.4.0, )"
         }
       },
       "novacore.modules.payments": {
         "type": "Project",
         "dependencies": {
-          "BMD.NovaCore.AspNetCore": "[0.3.1, )",
-          "BMD.NovaCore.EntityFrameworkCore": "[0.3.1, )",
-          "NovaCore.Modules.Catalog.Contracts": "[0.3.1, )",
-          "NovaCore.Modules.Payments.Contracts": "[0.3.1, )",
+          "BMD.NovaCore.AspNetCore": "[0.4.0, )",
+          "BMD.NovaCore.EntityFrameworkCore": "[0.4.0, )",
+          "NovaCore.Modules.Catalog.Contracts": "[0.4.0, )",
+          "NovaCore.Modules.Payments.Contracts": "[0.4.0, )",
           "Riok.Mapperly": "[4.3.1, )"
         }
       },
       "novacore.modules.payments.contracts": {
         "type": "Project",
         "dependencies": {
-          "BMD.NovaCore.Abstractions": "[0.3.1, )"
+          "BMD.NovaCore.Abstractions": "[0.4.0, )"
         }
       },
       "Microsoft.AspNetCore.Authentication.JwtBearer": {

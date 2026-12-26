@@ -33,7 +33,8 @@
 | 0.2.1 bakımı | ✅ merge edildi; ayrıca yayımlanmadı, içeriği 0.3.0 ile çıktı (D-110 (1)) | `bakim/0.2.1` (`main`'den) | 2026-12-24 | 2026-12-24 | 2026-12-24 (kullanıcı isteği, PR #81 merge commit'i `547df5f`; CI yeşil, 838/838) |
 | 11 | ✅ merge ve yayın tamam: `v0.3.0` nuget.org'da | `faz/11-tuketici-parcalari` (`bakim/0.2.1`'den) | 2026-12-24 | 2026-12-24 | 2026-12-25 (kullanıcı isteği, PR #82 merge commit'i `760862f`; CI yeşil, 885/885) |
 | 0.3.1 (gece denetimi, `overnight-2026-12-25.md`) | ✅ merge edildi; yayın kullanıcıda | `feat/overnight-gaps` (`main`'den) | 2026-12-25 | 2026-12-25 | 2026-12-25 (kullanıcı isteği, PR #84 merge commit'i `27f1eeb`; CI yeşil, 1297/1297). Yama numarası kullanıcının kararı: yeni public API de var, D-089 (1) buna minor der |
-| 0.3.1'in kalan işleri | 🔄 PR #90; CI yeşil olunca merge (kullanıcı isteği) | `bakim/kalan-isler` (`main`'den) | 2026-12-25 | 2026-12-25 | Yayımlanmamış 0.3.1'in içine girer; ayrı sürüm yok |
+| 0.3.1'in kalan işleri | ✅ merge edildi; yayımlanmamış 0.3.1'in içinde | `bakim/kalan-isler` (`main`'den) | 2026-12-25 | 2026-12-25 | 2026-12-25 (kullanıcı isteği, PR #90 merge commit'i `1add973`; CI yeşil) |
+| Üç ürün kararı (DA-16…DA-18) | ✅ PR #96; merge ve `v0.4.0` tag'i kullanıcının isteği (2026-12-26) | `bakim/uc-urun-karari` (`main`'den) | 2026-12-25 | 2026-12-26 | Sürüm 0.3.1 yerine **0.4.0** (kullanıcı, 2026-12-26; D-089 (1)); 0.3.1 hiç yayımlanmadı |
 
 Durum değerleri: `⏳ başlamadı` · `🔄 devam ediyor` · `⏸ duraklatıldı` (devir notuna bak) · `✅ tamam`
 
@@ -55,6 +56,9 @@ DA-1…DA-12 2026-11-27'de DECISIONS'a işlendi: D-099 (DA-1…6), D-100 (DA-7, 
 
 | DA | Karar | Gerekçe |
 |---|---|---|
+| DA-16 | Üretimde sağlık uçları: `app.UseCoreProbes()`, yalnız `HealthChecks:ProbePort`'ta, ayar boşsa kapalı. D-022'nin "o gün port tabanlı bir seçenek eklenir" cümlesini uygular; `MapDefaultEndpoints` Development'a özel kalır. Modül veritabanı kontrolleri 5 sn'de düşer | Kullanıcı, 2026-12-25. Şablonun kendi kopyası pakete taşındı: tüketici kopyalamaz, gerçek Kestrel'de test edilir (R-049) |
+| DA-17 | Davet e-postasında isteğe bağlı kurum **adı** (`InviteAsync(email, tenantName, ct)`, `AccountEmail.TenantName`); kurum id'si yok, ad saklanmaz. D-111 (2)'deki "`InviteAsync` aynı kalır"a ekleme | Kullanıcı, 2026-12-25. İki eklenti birbirini tanımaz; adı ürün verir |
+| DA-18 | `AddModuleDbContext` audit interceptor'ını kendisi ekler; eski satır duruyorsa bir kez kalır. `ICurrentUser`'ı olmayan host `system` damgalar | Kullanıcı, 2026-12-25. Satırı unutan modül hatasız, boş damgayla kaydediyordu |
 
 
 ### Kullanıcıya kalanlar
@@ -63,9 +67,8 @@ DA-1…DA-12 2026-11-27'de DECISIONS'a işlendi: D-099 (DA-1…6), D-100 (DA-7, 
 
 | İş | Neden | Ne gerekli |
 |---|---|---|
-| 0.3.1'in tag'i ve yayını | Yayın kullanıcının | `v0.3.1`; sonra baseline 0.3.1'e yükselir (`ci.yml`, `release.yml`) |
-| Üç ürün kararı: üretimde sağlık uçları, davet e-postasında kurum adı, audit damgasının kendiliğinden gelmesi | Public API ve davranış kararı | Öneriler devir notunda; cevap gelince yazılır |
-| nuget.org'da 0.2.0'ı "deprecated" işaretlemek; CRM-Nominal ve MeshClick'in 0.3.1'e geçişi | Yayın hesabı ve tüketici repoları kullanıcının | 0.3.1 yayımlanınca |
+| 0.4.0'ın yayın onayı | `release` ortamı kullanıcının onayını bekler | GitHub'da onay; sonra baseline 0.4.0'a yükselir (`ci.yml`, `release.yml`) |
+| nuget.org'da 0.2.0'ı "deprecated" işaretlemek; CRM-Nominal ve MeshClick'in 0.4.0'a geçişi | Yayın hesabı ve tüketici repoları kullanıcının | 0.4.0 yayımlanınca |
 | GitHub'da private vulnerability reporting kapalı | Repo ayarı | Settings → Security'den açılır; `SECURITY.md`'nin düğmesi o zaman görünür |
 | `package-policy.json`'daki `protectedPaths` yerelde kaldırılmış durumda | Korumalı dosya, kullanıcı değiştirdi | Koşular bitince geri alınır |
 | Uzak `feat/overnight-gaps` branch'i | Merge edildi, silmek kullanıcının | GitHub'dan silinebilir |
@@ -88,12 +91,9 @@ Yalnız cevabı beklenen sorular. Cevaplanan soru cevabıyla birlikte arşivin "
 
 > Yalnız en son not durur. Yeni not yazılırken bir önceki arşivin "Eski devir notları" bölümünün en üstüne taşınır (D-097).
 
-**2026-12-25, 0.3.1'in kalan işleri (kullanıcının isteği), branch `bakim/kalan-isler`.** Madde başına bir commit; ayrıntı commit mesajlarında ve CHANGELOG'da.
+**2026-12-25, üç ürün kararı (kullanıcı: "üçünü de önerdiğin gibi yap ve PR aç"), branch `bakim/uc-urun-karari`.** Karar başına bir commit; kararlar DA-16…DA-18, ayrıntı CHANGELOG'da.
 
-- **Kapanan hatalar:** kayıt sırasında doğan event artık kaybolmuyor; silinen kurumun bekleyen mesajları önce gidiyor; kurum adı ve subject'te NUL reddediliyor; iki yönetici aynı anda kaldırılamıyor; hesap ile rolü, şifre ile onayı tek kayıtta; aynı adrese eşzamanlı iki kayıt ve aynı anda açılan iki host çözüldü (G-35).
-- **Araçlar:** `dotnet ef` düzeldi (kök neden şablon smoke testinin araç önbelleğiydi); Dependabot #85, #86, #88 ve #89 alındı, #87 (dotnet-ef 11) D-102 (9) gereği alınmadı.
-- **`eng/openapi-breaking-accepted.txt`:** üç satır doğruydu; `main`'e girdiği için dosyanın kendi kuralıyla silindi.
-- **Uçtan uca:** Api gerçek SQL Server'da, iki host aynı anda boş veritabanıyla açılarak denendi: kayıt, PKCE, 2FA, roller, davet, şifre sıfırlama, ürün, ödeme, çıkış. Şablondan üretilen projeler gerçek PostgreSQL'de aynı akıştan geçti; çok kurumlu olanda kurum izolasyonu da.
-- **Cevap bekleyen üç ürün kararı ve öneriler:** (1) sağlık uçları üretimde yalnız ayrı bir portta, `HealthChecks:ProbePort` boşsa kapalı: evet; (2) `InviteAsync` ve `AccountEmail`'e isteğe bağlı kurum adı, id'siz: evet; (3) `AddModuleDbContext` audit interceptor'ını kendisi eklesin, eski satır varsa iki kez eklemesin: evet.
-- **Koşuluyla duranlar:** SONRAYA'da, tüketicisi olmayan maddeler (Y-14).
+- **Davranış değişikliği:** audit satırını bilerek eklemeyen bir modül context'inin `IAuditableEntity` satırları artık damgalanır. Eski satırı duran modül değişmeden çalışır.
+- **0.3.0 şablonundan üretilmiş proje** kendi `HealthCheckProbeOptions`'ıyla çalışmaya devam eder; isterse `app.UseCoreProbes()`'a geçer.
+- **Kullanıcıda:** `v0.4.0`'ın yayın onayı (GitHub `release` ortamı); DA-16…DA-18'in DECISIONS'a işlenmesi (korumalı dosya).
 - Q-40 sürüyor.

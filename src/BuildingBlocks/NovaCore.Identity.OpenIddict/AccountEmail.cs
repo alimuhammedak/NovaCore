@@ -54,7 +54,14 @@ public sealed class AccountEmail
     /// <summary>The code the recipient types, or <see langword="null"/> when the email carries a link.</summary>
     public string? Code { get; init; }
 
-    /// <summary>The type's name and the kind only: no address, text, link or code, so it can reach a log.</summary>
+    /// <summary>
+    /// The name of the tenant a <see cref="AccountEmailKind.Invitation"/> is for, as the product passed it to
+    /// <see cref="AccountInvitations.InviteAsync(string, string, CancellationToken)"/>, or <see langword="null"/>. It is plain
+    /// text somebody typed: HTML-encode it before writing it into an HTML body.
+    /// </summary>
+    public string? TenantName { get; init; }
+
+    /// <summary>The type's name and the kind only: no address, name, text, link or code, so it can reach a log.</summary>
     /// <returns>For example <c>AccountEmail { Kind = Invitation }</c>.</returns>
     public override string ToString() => $"{nameof(AccountEmail)} {{ {nameof(Kind)} = {Kind} }}";
 }
