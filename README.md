@@ -54,7 +54,9 @@ cd SiparisServisi && dotnet build && dotnet test         # veritabanı sunucusu 
 ```
 
 - nuget.org'daki ilk şablon 0.3.0'dır. 0.2.0 ve öncesinin şablonu yalnız GitHub Packages'tadır ve bir token ister
-  (DECISIONS D-050, D-108); 0.2.1 ayrı yayımlanmadı, değişiklikleri 0.3.0'dadır.
+  (DECISIONS D-050, D-108); 0.2.1 ayrı yayımlanmadı, değişiklikleri 0.3.0'dadır. 0.3.1 de yayımlanmadı; içeriği 0.4.0'dadır.
+- **Var olan projeyi yükseltmek:** sürümün [docs/upgrades](docs/upgrades/0.4.0.md) rehberi: adımlar, projede aranacak davranış
+  değişiklikleri ve isteğe bağlı sadeleştirme.
 - **Paket ID'leri `BMD.NovaCore.*`, içlerindeki assembly ve namespace'ler `NovaCore.*`'dır** (`BMD.NovaCore.AspNetCore` →
   `using NovaCore.AspNetCore;`). nuget.org'da başka sahiplerin `NovaCore.*` paketleri var; üretilen `nuget.config`
   her paketi yalnızca nuget.org'dan alır. Sonradan eklenen bir kaynak kendi `packageSourceMapping` kaydını ister.
@@ -1376,7 +1378,8 @@ MTP moduna alır. Çözüm `--solution` ile verilir, xUnit'in kendi seçenekleri
    - Sürüm `Directory.Build.props`'taki `VersionPrefix`'ten gelir. API kararlı olana kadar 0.x kalır.
    - Her paket XML dokümanını, `src/PACKAGE.md`'den gelen README'yi, MIT lisans ifadesini ve repo linkini taşır. Yanında bir `.snupkg` sembol paketi üretilir.
    - Public API `PublicAPI.*.txt` dosyalarında izlenir. İzlenmeyen bir değişiklik build'i kırar. Her sürüm
-     `PublicAPI.Unshipped.txt`'leri `PublicAPI.Shipped.txt`'e taşır.
+     `PublicAPI.Unshipped.txt`'leri `PublicAPI.Shipped.txt`'e taşır. Davranış değiştiren sürüm `docs/upgrades/<sürüm>.md` rehberiyle
+     çıkar.
    - **Package validation baseline'ı:** `ci.yml`'in `package-validation` job'u ve `release.yml` paketleri
      `-p:PackageValidationBaselineVersion=<son sürüm>` ile pack eder; SDK her kütüphane paketinin o sürümünü indirir ve
      ikili kırıcı değişiklikte pack'i durdurur. Sürüm iki yerde, `PACKAGE_BASELINE_VERSION` env'inde durur: **her
